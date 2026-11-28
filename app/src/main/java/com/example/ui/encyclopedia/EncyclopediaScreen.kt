@@ -260,43 +260,54 @@ fun EncyclopediaScreen(
                         modifier = Modifier.fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        OutlinedTextField(
-                            value = state.searchQuery,
-                            onValueChange = viewModel::updateSearchQuery,
-                            placeholder = {
-                                Text(
-                                    agroText("ابحث عن مركب أو مادة فعالة أو آفة"),
-                                    style = MaterialTheme.typography.bodyMedium
-                                )
-                            },
-                            leadingIcon = {
-                                Icon(
-                                    Icons.Default.Search,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            },
-                            trailingIcon = {
-                                if (state.searchQuery.isNotEmpty()) {
-                                    IconButton(
-                                        onClick = { viewModel.updateSearchQuery("") },
-                                        modifier = Modifier.size(44.dp)
-                                    ) {
-                                        Icon(Icons.Default.Clear, contentDescription = agroText("مسح البحث"))
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            shape = RoundedCornerShape(24.dp),
+                            border = BorderStroke(
+                                1.dp,
+                                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+                            )
+                        ) {
+                            OutlinedTextField(
+                                value = state.searchQuery,
+                                onValueChange = viewModel::updateSearchQuery,
+                                placeholder = {
+                                    Text(
+                                        agroText("ابحث عن مركب أو مادة فعالة أو آفة"),
+                                        style = MaterialTheme.typography.bodyMedium
+                                    )
+                                },
+                                leadingIcon = {
+                                    Icon(
+                                        Icons.Default.Search,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                },
+                                trailingIcon = {
+                                    if (state.searchQuery.isNotEmpty()) {
+                                        IconButton(
+                                            onClick = { viewModel.updateSearchQuery("") },
+                                            modifier = Modifier.size(44.dp)
+                                        ) {
+                                            Icon(Icons.Default.Clear, contentDescription = agroText("مسح البحث"))
+                                        }
                                     }
-                                }
-                            },
-                            singleLine = true,
-                            shape = RoundedCornerShape(28.dp),
-                            colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
-                                unfocusedContainerColor = MaterialTheme.colorScheme.surface,
-                                focusedContainerColor = MaterialTheme.colorScheme.surface,
-                                unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f),
-                                focusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)
-                            ),
-                            modifier = Modifier.fillMaxWidth().height(54.dp)
-                                .testTag("encyclopedia_search_input")
-                        )
+                                },
+                                singleLine = true,
+                                shape = RoundedCornerShape(20.dp),
+                                colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+                                    unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+                                    focusedContainerColor = MaterialTheme.colorScheme.surface,
+                                    unfocusedBorderColor = androidx.compose.ui.graphics.Color.Transparent,
+                                    focusedBorderColor = androidx.compose.ui.graphics.Color.Transparent
+                                ),
+                                modifier = Modifier.fillMaxWidth().height(54.dp)
+                                    .padding(4.dp)
+                                    .testTag("encyclopedia_search_input")
+                            )
+                        }
 
                         Row(
                             modifier = Modifier.fillMaxWidth(),
