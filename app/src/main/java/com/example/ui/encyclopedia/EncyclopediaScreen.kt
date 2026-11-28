@@ -330,15 +330,16 @@ fun EncyclopediaScreen(
                                 }
                             }
 
-                            TextButton(
+                            OutlinedButton(
                                 onClick = { showAddCustomDialog = true },
-                                modifier = Modifier.weight(1f).height(40.dp)
+                                modifier = Modifier.width(112.dp).height(40.dp)
                                     .testTag("add_custom_pesticide_button"),
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                                shape = RoundedCornerShape(12.dp)
                             ) {
-                                Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(19.dp))
+                                Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(5.dp))
-                                Text(agroText("إضافة"))
+                                Text(agroText("إضافة"), maxLines = 1)
                             }
                         }
                     }
