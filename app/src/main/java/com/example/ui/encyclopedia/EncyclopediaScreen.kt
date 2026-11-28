@@ -135,131 +135,98 @@ fun EncyclopediaScreen(
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             item {
-                Surface(
+                Column(
                     modifier = Modifier.fillMaxWidth(),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    shape = RoundedCornerShape(24.dp),
-                    border = BorderStroke(
-                        1.dp,
-                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
-                    )
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Column(
-                        modifier = Modifier.fillMaxWidth().padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp, vertical = 4.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
-                        Column(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp, vertical = 2.dp),
-                            verticalArrangement = Arrangement.spacedBy(2.dp)
-                        ) {
-                            Text(
-                                text = agroText("الموسوعة الزراعية"),
-                                style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                text = agroText("المركبات الزراعية وفحص قابلية الخلط"),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        val productsSelected = showProductsSection
-                        val productsWeight by animateFloatAsState(
-                            targetValue = if (productsSelected) 1.65f else 0.85f,
-                            animationSpec = spring(dampingRatio = 0.82f, stiffness = 420f),
-                            label = "encyclopedia_products_tab_width"
+                        Text(
+                            text = agroText("الموسوعة الزراعية"),
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
                         )
-                        val mixWeight by animateFloatAsState(
-                            targetValue = if (productsSelected) 0.85f else 1.65f,
-                            animationSpec = spring(dampingRatio = 0.82f, stiffness = 420f),
-                            label = "encyclopedia_mix_tab_width"
+                        Text(
+                            text = agroText("المركبات الزراعية وفحص قابلية الخلط"),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                    }
+                    val productsSelected = showProductsSection
+                    Surface(
+                        modifier = Modifier.fillMaxWidth().testTag("encyclopedia_section_toggle"),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        shape = RoundedCornerShape(18.dp),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                    ) {
                         Row(
-                            modifier = Modifier.fillMaxWidth().testTag("encyclopedia_section_toggle"),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            modifier = Modifier.fillMaxWidth().padding(4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             Surface(
-                                modifier = Modifier.weight(productsWeight).height(70.dp)
-                                    .clip(RoundedCornerShape(22.dp))
+                                modifier = Modifier.weight(1f).height(46.dp)
+                                    .clip(RoundedCornerShape(14.dp))
                                     .clickable { showProductsSection = true }
                                     .testTag("tab_encyclopedia_products"),
-                                color = if (productsSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerLow,
-                                shape = RoundedCornerShape(22.dp),
-                                border = BorderStroke(
-                                    1.dp,
-                                    if (productsSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
-                                )
+                                color = if (productsSelected) MaterialTheme.colorScheme.primary else androidx.compose.ui.graphics.Color.Transparent,
+                                shape = RoundedCornerShape(14.dp)
                             ) {
                                 Row(
-                                    modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 10.dp),
+                                    modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.Center
                                 ) {
                                     Icon(
                                         Icons.Default.LocalPharmacy,
                                         contentDescription = null,
-                                        tint = if (productsSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(25.dp)
+                                        tint = if (productsSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(20.dp)
                                     )
-                                    AnimatedVisibility(
-                                        visible = productsSelected,
-                                        enter = fadeIn(spring()) + expandHorizontally(spring()),
-                                        exit = fadeOut(spring()) + shrinkHorizontally(spring())
-                                    ) {
-                                        Text(
-                                            text = agroText("المركبات الزراعية"),
-                                            modifier = Modifier.padding(start = 8.dp),
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.onPrimary,
-                                            style = MaterialTheme.typography.titleSmall,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
+                                    Text(
+                                        text = agroText("المركبات الزراعية"),
+                                        modifier = Modifier.padding(start = 6.dp),
+                                        fontWeight = if (productsSelected) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (productsSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
                                 }
                             }
                             Surface(
-                                modifier = Modifier.weight(mixWeight).height(70.dp)
-                                    .clip(RoundedCornerShape(22.dp))
+                                modifier = Modifier.weight(1f).height(46.dp)
+                                    .clip(RoundedCornerShape(14.dp))
                                     .clickable {
                                         showProductsSection = false
                                         if (!state.isTankMixExpanded) viewModel.toggleTankMixExpanded()
                                     }
                                     .testTag("tab_encyclopedia_mix_checker"),
-                                color = if (!productsSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerLow,
-                                shape = RoundedCornerShape(22.dp),
-                                border = BorderStroke(
-                                    1.dp,
-                                    if (!productsSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
-                                )
+                                color = if (!productsSelected) MaterialTheme.colorScheme.primary else androidx.compose.ui.graphics.Color.Transparent,
+                                shape = RoundedCornerShape(14.dp)
                             ) {
                                 Row(
-                                    modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 10.dp),
+                                    modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.Center
                                 ) {
                                     Icon(
                                         Icons.Default.Science,
                                         contentDescription = null,
-                                        tint = if (!productsSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(25.dp)
+                                        tint = if (!productsSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(20.dp)
                                     )
-                                    AnimatedVisibility(
-                                        visible = !productsSelected,
-                                        enter = fadeIn(spring()) + expandHorizontally(spring()),
-                                        exit = fadeOut(spring()) + shrinkHorizontally(spring())
-                                    ) {
-                                        Text(
-                                            text = agroText("فحص قابلية الخلط"),
-                                            modifier = Modifier.padding(start = 8.dp),
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.onPrimary,
-                                            style = MaterialTheme.typography.titleSmall,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
+                                    Text(
+                                        text = agroText("فحص قابلية الخلط"),
+                                        modifier = Modifier.padding(start = 6.dp),
+                                        fontWeight = if (!productsSelected) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (!productsSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
                                 }
                             }
                         }
@@ -741,26 +708,41 @@ private fun AgrochemicalCard(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                val productImageUrl = when (item.id) {
+                    "amistar_top" -> "https://www.syngenta.com.pk/sites/g/files/kgtney1471/files/media/image/2024/09/05/amistar-top.jpg"
+                    "ridomil_gold" -> "https://product.hstatic.net/200000722083/product/upload_6b18b857b3d74859b694f708b6c12e69_grande.jpg"
+                    "actara_25" -> "https://www.syngenta.com.pk/sites/g/files/kgtney1471/files/media/image/2025/01/16/Actara-25-WG-Product-Image.png"
+                    else -> null
+                }
                 Surface(
-                    modifier = Modifier.size(56.dp),
+                    modifier = Modifier.size(64.dp),
                     shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f)
+                    color = MaterialTheme.colorScheme.surface
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        val categoryIcon = when (item.category) {
-                            AgroCategory.FUNGICIDE -> Icons.Default.Science
-                            AgroCategory.INSECTICIDE -> Icons.Default.BugReport
-                            AgroCategory.HERBICIDE -> Icons.Default.Dangerous
-                            AgroCategory.COPPER_SULFUR -> Icons.Default.LocalPharmacy
-                            AgroCategory.FERTILIZER -> Icons.Default.AddCircleOutline
-                            AgroCategory.ALL -> Icons.Default.LocalPharmacy
-                        }
-                        Icon(
-                            imageVector = categoryIcon,
-                            contentDescription = agroText("رمز فئة ${item.category.titleAr}"),
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(29.dp)
+                    if (productImageUrl != null) {
+                        Image(
+                            painter = rememberAsyncImagePainter(model = productImageUrl),
+                            contentDescription = agroText("صورة عبوة ${item.commercialName}"),
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.fillMaxSize().padding(3.dp)
                         )
+                    } else {
+                        Box(contentAlignment = Alignment.Center) {
+                            val categoryIcon = when (item.category) {
+                                AgroCategory.FUNGICIDE -> Icons.Default.Science
+                                AgroCategory.INSECTICIDE -> Icons.Default.BugReport
+                                AgroCategory.HERBICIDE -> Icons.Default.Dangerous
+                                AgroCategory.COPPER_SULFUR -> Icons.Default.LocalPharmacy
+                                AgroCategory.FERTILIZER -> Icons.Default.AddCircleOutline
+                                AgroCategory.ALL -> Icons.Default.LocalPharmacy
+                            }
+                            Icon(
+                                imageVector = categoryIcon,
+                                contentDescription = agroText("رمز فئة ${item.category.titleAr}"),
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(29.dp)
+                            )
+                        }
                     }
                 }
 
