@@ -699,8 +699,8 @@ private fun AgrochemicalCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Surface(
-                    modifier = Modifier.size(68.dp),
-                    shape = RoundedCornerShape(15.dp),
+                    modifier = Modifier.size(56.dp),
+                    shape = RoundedCornerShape(14.dp),
                     color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
@@ -714,16 +714,16 @@ private fun AgrochemicalCard(
                         }
                         Icon(
                             imageVector = categoryIcon,
-                            contentDescription = agroText("صورة توضيحية لفئة ${item.category.titleAr}"),
+                            contentDescription = agroText("رمز فئة ${item.category.titleAr}"),
                             tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(34.dp)
+                            modifier = Modifier.size(29.dp)
                         )
                     }
                 }
 
                 Column(
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -734,8 +734,6 @@ private fun AgrochemicalCard(
                             text = item.commercialName,
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = if (isExpanded) 3 else 1,
-                            overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f)
                         )
                         Spacer(Modifier.width(6.dp))
@@ -749,36 +747,30 @@ private fun AgrochemicalCard(
                     Text(
                         text = agroText("المادة الفعالة: ${item.activeIngredient}"),
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = if (isExpanded) 2 else 1,
-                        overflow = TextOverflow.Ellipsis
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    Surface(
+                        color = MaterialTheme.colorScheme.tertiaryContainer,
+                        shape = RoundedCornerShape(50)
                     ) {
-                        Surface(
-                            color = MaterialTheme.colorScheme.tertiaryContainer,
-                            shape = RoundedCornerShape(50)
-                        ) {
-                            Text(
-                                text = item.category.titleAr,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onTertiaryContainer,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                            )
-                        }
-                        if (savedNote != null) {
-                            Icon(Icons.Default.StickyNote2, contentDescription = agroText("توجد ملاحظة محفوظة"), tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
-                        }
-                        Text(item.modeCode, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            text = item.category.titleAr,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onTertiaryContainer,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
                     }
                 }
             }
 
-            Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Icon(Icons.Default.BugReport, contentDescription = null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(16.dp))
-                Text(text = agroText("الآفات المستهدفة: ${item.targetPests}"), style = MaterialTheme.typography.bodySmall, maxLines = if (isExpanded) 8 else 1, overflow = TextOverflow.Ellipsis)
+            if (isExpanded) {
+                Row(
+                    verticalAlignment = Alignment.Top,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(Icons.Default.BugReport, contentDescription = null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(16.dp))
+                    Text(text = agroText("الآفات المستهدفة: ${item.targetPests}"), style = MaterialTheme.typography.bodySmall)
+                }
             }
             AnimatedVisibility(visible = isExpanded) {
                 Column(
