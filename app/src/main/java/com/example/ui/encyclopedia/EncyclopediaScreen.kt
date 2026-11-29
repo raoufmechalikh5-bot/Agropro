@@ -727,33 +727,19 @@ private fun AgrochemicalCard(
                     shape = RoundedCornerShape(14.dp),
                     color = MaterialTheme.colorScheme.surface
                 ) {
-                    if (productImageUrl != null) {
-                        val productPainter = rememberAsyncImagePainter(model = productImageUrl)
-                        val productPainterState = productPainter.state.value
-                        if (productPainterState is coil.compose.AsyncImagePainter.State.Success) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = categoryIcon,
+                            contentDescription = agroText("رمز فئة ${item.category.titleAr}"),
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(29.dp)
+                        )
+                        if (productImageUrl != null) {
                             Image(
-                                painter = productPainter,
+                                painter = rememberAsyncImagePainter(model = productImageUrl),
                                 contentDescription = agroText("صورة عبوة ${item.commercialName}"),
                                 contentScale = ContentScale.Fit,
                                 modifier = Modifier.fillMaxSize().padding(3.dp)
-                            )
-                        } else {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = categoryIcon,
-                                    contentDescription = agroText("رمز فئة ${item.category.titleAr}"),
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(29.dp)
-                                )
-                            }
-                        }
-                    } else {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = categoryIcon,
-                                contentDescription = agroText("رمز فئة ${item.category.titleAr}"),
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(29.dp)
                             )
                         }
                     }
