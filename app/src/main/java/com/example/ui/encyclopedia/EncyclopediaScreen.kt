@@ -78,6 +78,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -729,7 +730,8 @@ private fun AgrochemicalCard(
                 ) {
                     if (productImageUrl != null) {
                         val productPainter = rememberAsyncImagePainter(model = productImageUrl)
-                        if (productPainter.state is coil.compose.AsyncImagePainter.State.Success) {
+                        val productPainterState by productPainter.state.collectAsState()
+                        if (productPainterState is coil.compose.AsyncImagePainter.State.Success) {
                             Image(
                                 painter = productPainter,
                                 contentDescription = agroText("صورة عبوة ${item.commercialName}"),
