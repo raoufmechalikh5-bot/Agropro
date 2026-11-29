@@ -714,28 +714,40 @@ private fun AgrochemicalCard(
                     "actara_25" -> "https://www.syngenta.com.pk/sites/g/files/kgtney1471/files/media/image/2025/01/16/Actara-25-WG-Product-Image.png"
                     else -> null
                 }
+                val categoryIcon = when (item.category) {
+                    AgroCategory.FUNGICIDE -> Icons.Default.Science
+                    AgroCategory.INSECTICIDE -> Icons.Default.BugReport
+                    AgroCategory.HERBICIDE -> Icons.Default.Dangerous
+                    AgroCategory.COPPER_SULFUR -> Icons.Default.LocalPharmacy
+                    AgroCategory.FERTILIZER -> Icons.Default.AddCircleOutline
+                    AgroCategory.ALL -> Icons.Default.LocalPharmacy
+                }
                 Surface(
                     modifier = Modifier.size(64.dp),
                     shape = RoundedCornerShape(14.dp),
                     color = MaterialTheme.colorScheme.surface
                 ) {
                     if (productImageUrl != null) {
-                        Image(
-                            painter = rememberAsyncImagePainter(model = productImageUrl),
-                            contentDescription = agroText("صورة عبوة ${item.commercialName}"),
-                            contentScale = ContentScale.Fit,
-                            modifier = Modifier.fillMaxSize().padding(3.dp)
-                        )
+                        val productPainter = rememberAsyncImagePainter(model = productImageUrl)
+                        if (productPainter.state is coil.compose.AsyncImagePainter.State.Success) {
+                            Image(
+                                painter = productPainter,
+                                contentDescription = agroText("صورة عبوة ${item.commercialName}"),
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier.fillMaxSize().padding(3.dp)
+                            )
+                        } else {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = categoryIcon,
+                                    contentDescription = agroText("رمز فئة ${item.category.titleAr}"),
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(29.dp)
+                                )
+                            }
+                        }
                     } else {
                         Box(contentAlignment = Alignment.Center) {
-                            val categoryIcon = when (item.category) {
-                                AgroCategory.FUNGICIDE -> Icons.Default.Science
-                                AgroCategory.INSECTICIDE -> Icons.Default.BugReport
-                                AgroCategory.HERBICIDE -> Icons.Default.Dangerous
-                                AgroCategory.COPPER_SULFUR -> Icons.Default.LocalPharmacy
-                                AgroCategory.FERTILIZER -> Icons.Default.AddCircleOutline
-                                AgroCategory.ALL -> Icons.Default.LocalPharmacy
-                            }
                             Icon(
                                 imageVector = categoryIcon,
                                 contentDescription = agroText("رمز فئة ${item.category.titleAr}"),
