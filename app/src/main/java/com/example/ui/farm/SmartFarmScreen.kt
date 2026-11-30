@@ -269,7 +269,7 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
                                 modifier = Modifier.clickable {
                                     selectedMapLayer.value = mode
                                     rgbLayerState.value?.setProperties(visibility(if (mode == "rgb") "visible" else "none"))
-                                    ndviLayerState.value?.setProperties(visibility(if (mode == "ndvi") Property.VISIBLE else Property.NONE))
+                                    ndviLayerState.value?.setProperties(visibility(if (mode == "ndvi") "visible" else "none"))
                                 }.background(
                                     if (selectedMapLayer.value == mode) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
                                     RoundedCornerShape(8.dp)
@@ -708,9 +708,9 @@ private fun updateSentinelMapLayers(
     style.addSource(RasterSource(FARM_NDVI_SOURCE, ndviTiles, 256))
 
     val rgbLayer = RasterLayer(FARM_SATELLITE_LAYER, FARM_SATELLITE_SOURCE)
-        .withProperties(visibility(if (selectedMode == "rgb") Property.VISIBLE else Property.NONE))
+        .withProperties(visibility(if (selectedMode == "rgb") "visible" else "none"))
     val ndviLayer = RasterLayer(FARM_NDVI_LAYER, FARM_NDVI_SOURCE)
-        .withProperties(visibility(if (selectedMode == "ndvi") Property.VISIBLE else Property.NONE))
+        .withProperties(visibility(if (selectedMode == "ndvi") "visible" else "none"))
     style.addLayerBelow(rgbLayer, "farm-boundary-fill")
     style.addLayerBelow(ndviLayer, "farm-boundary-fill")
     return rgbLayer to ndviLayer
