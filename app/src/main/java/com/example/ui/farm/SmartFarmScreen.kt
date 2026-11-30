@@ -551,8 +551,10 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
                                 )
                                 ndviStats.value?.let { stats ->
                                     Text(
-                                        "النطاق داخل المزرعة: " + String.format(java.util.Locale.US, "%.3f", stats.min) +
-                                            " إلى " + String.format(java.util.Locale.US, "%.3f", stats.max) +
+                                        (if (stats.min != null && stats.max != null) {
+                                            "النطاق داخل المزرعة: " + String.format(java.util.Locale.US, "%.3f", stats.min) +
+                                                " إلى " + String.format(java.util.Locale.US, "%.3f", stats.max)
+                                        } else "النطاق غير متاح") +
                                             (stats.validPercent?.let { " · صلاحية البيانات " + String.format(java.util.Locale.US, "%.1f%%", it) } ?: ""),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -581,8 +583,10 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
                                 Text("دقة نطاقات NDMI: 20 متراً/بكسل · " + ndmiStatus.value, style = MaterialTheme.typography.labelSmall)
                                 ndmiStats.value?.let { stats ->
                                     Text(
-                                        "النطاق داخل المزرعة: " + String.format(java.util.Locale.US, "%.3f", stats.min) +
-                                            " إلى " + String.format(java.util.Locale.US, "%.3f", stats.max) +
+                                        (if (stats.min != null && stats.max != null) {
+                                            "النطاق داخل المزرعة: " + String.format(java.util.Locale.US, "%.3f", stats.min) +
+                                                " إلى " + String.format(java.util.Locale.US, "%.3f", stats.max)
+                                        } else "النطاق غير متاح") +
                                             (stats.validPercent?.let { " · صلاحية البيانات " + String.format(java.util.Locale.US, "%.1f%%", it) } ?: ""),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -930,8 +934,8 @@ private fun updateSentinelMapLayers(
 
 private data class SentinelIndexStats(
     val mean: Double,
-    val min: Double,
-    val max: Double,
+    val min: Double?,
+    val max: Double?,
     val standardDeviation: Double?,
     val validPercent: Double?
 )
@@ -975,17 +979,15 @@ private suspend fun calculateSentinelIndexStats(
         }
         val result = bandStats ?: throw IllegalStateException("لا توجد قيم إحصائية صالحة للمؤشر داخل حدود المزرعة.")
         val mean = result.optDouble("mean", Double.NaN)
-        val min = result.optDouble("min", Double.NaN)
-        val max = result.optDouble("max", Double.NaN)
-        if (!mean.isFinite() || !min.isFinite() || !max.isFinite()) {
-            throw IllegalStateException("الاستجابة لا تحتوي على المتوسط والحدين الأدنى والأعلى للمؤشر.")
-        }
+        val min = result.optDouble("min", Double.NaN).takeIf { it.isFinite() }
+        val max = result.optDouble("max", Double.NaN).takeIf { it.isFinite() }
+        if (!mean.isFinite()) throw IllegalStateException("تعذر استخراج متوسط المؤشر.")
         val std = result.optDouble("std", Double.NaN).takeIf { it.isFinite() }
         val validPercent = result.optDouble("valid_percent", Double.NaN).takeIf { it.isFinite() }
         SentinelIndexStats(
             mean = mean.coerceIn(-1.0, 1.0),
-            min = min.coerceIn(-1.0, 1.0),
-            max = max.coerceIn(-1.0, 1.0),
+            min = min?.coerceIn(-1.0, 1.0),
+            max = max?.coerceIn(-1.0, 1.0),
             standardDeviation = std,
             validPercent = validPercent?.coerceIn(0.0, 100.0)
         )
