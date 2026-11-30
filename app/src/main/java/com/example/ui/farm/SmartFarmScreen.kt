@@ -818,6 +818,7 @@ private suspend fun searchLatestSentinelScene(points: List<LatLng>): SentinelSce
         connection.doOutput = true
         connection.setRequestProperty("Content-Type", "application/json")
         connection.setRequestProperty("Accept", "application/geo+json, application/json")
+        connection.setRequestProperty("User-Agent", "AgroPro-Android/1.0")
         connection.outputStream.use { it.write(requestBody.toString().toByteArray(Charsets.UTF_8)) }
         val responseCode = connection.responseCode
         val responseStream = if (responseCode in 200..299) connection.inputStream else connection.errorStream
