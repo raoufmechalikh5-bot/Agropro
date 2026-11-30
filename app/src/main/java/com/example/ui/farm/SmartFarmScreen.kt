@@ -428,11 +428,28 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
                         } else {
                             scope.launch {
                                 isSearchingSentinel.value = true
-                                sentinelStatus.value = "جارٍ البحث في أرشيف Copernicus..."
+                                sentinelStatus.value = "جارٍ البحث في أرشيف Sentinel-2..."
+                                ndviStatus.value = ""
+                                ndviMean.value = null
                                 try {
                                     val result = searchLatestSentinelScene(boundaryPoints.toList())
                                     sentinelMetadata.value = result
-                                    sentinelStatus.value = "تم العثور على مشهد Sentinel-2."
+                                    selectedMapLayer.value = "rgb"
+                                    val layers = updateSentinelMapLayers(mapState.value, result, "rgb")
+                                    if (layers != null) {
+                                        rgbLayerState.value = layers.first
+                                        ndviLayerState.value = layers.second
+                                        sentinelStatus.value = "تم تحميل صورة Sentinel-2 الطبيعية. يمكنك التبديل إلى NDVI."
+                                    } else {
+                                        sentinelStatus.value = "تم العثور على المشهد، لكن الخريطة لم تكتمل بعد. أعد المحاولة بعد تحميلها."
+                                    }
+                                    ndviStatus.value = "جارٍ حساب متوسط NDVI داخل حدود المزرعة..."
+                                    try {
+                                        ndviMean.value = calculateSentinelNdviMean(boundaryPoints.toList(), result.sceneId)
+                                        ndviStatus.value = "اكتمل حساب مؤشر الغطاء النباتي."
+                                    } catch (analysisError: Exception) {
+                                        ndviStatus.value = analysisError.message ?: "تعذر حساب متوسط NDVI."
+                                    }
                                 } catch (error: Exception) {
                                     sentinelStatus.value = error.message ?: "تعذر جلب بيانات القمر الصناعي حالياً."
                                 } finally {
@@ -459,11 +476,31 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
                             Text("نسبة الغيوم في المشهد: " + (scene.cloudCover?.let { String.format(java.util.Locale.US, "%.1f%%", it) } ?: "غير متاحة"), style = MaterialTheme.typography.bodyMedium)
                             Text("القمر: " + scene.platform, style = MaterialTheme.typography.bodyMedium)
                             Text("معرّف المشهد: " + scene.sceneId, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text("دقة النطاقات المرئية وNIR الأساسية: 10 أمتار/بكسل", style = MaterialTheme.typography.bodySmall)
+                            Text("دقة النطاقات الحمراء وNIR المستخدمة في NDVI: 10 أمتار/بكسل", style = MaterialTheme.typography.bodySmall)
+                            if (ndviMean.value != null) {
+                                val mean = ndviMean.value!!
+                                Text(
+                                    "متوسط NDVI داخل حدود المزرعة: " + String.format(java.util.Locale.US, "%.3f", mean),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    when {
+                                        mean < 0.2 -> "قراءة أولية: غطاء نباتي منخفض أو مساحة مكشوفة في المشهد"
+                                        mean < 0.45 -> "قراءة أولية: غطاء نباتي منخفض إلى متوسط"
+                                        mean < 0.65 -> "قراءة أولية: غطاء نباتي متوسط إلى جيد"
+                                        else -> "قراءة أولية: غطاء نباتي كثيف في المشهد"
+                                    },
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                            }
+                            if (ndviStatus.value.isNotBlank()) {
+                                Text(ndviStatus.value, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
                         }
                     }
                     Text(
-                        "نسبة الغيوم تخص المشهد كله وقد تختلف داخل المزرعة. هذه بيانات فهرسة وليست حساباً لمؤشر NDVI أو تشخيصاً مرضياً.",
+                        "الصورة وطبقة NDVI مأخوذتان من المشهد نفسه. متوسط NDVI قراءة للغطاء النباتي وليس تشخيصاً للمرض أو قياساً مباشراً لرطوبة التربة؛ كما أن الغيوم قد تؤثر في دقة القراءة.",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
