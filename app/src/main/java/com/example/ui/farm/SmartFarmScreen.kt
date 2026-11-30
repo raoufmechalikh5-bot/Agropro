@@ -731,7 +731,7 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
                 Button(
                     onClick = {
                         val name = farmName.value.trim()
-                        if (name.isNotEmpty() && boundaryPoints.size >= 3) {
+                        if (name.isNotEmpty() && boundaryPoints.size >= 3 && !hasSelfIntersectingBoundary(boundaryPoints.toList())) {
                             val encoded = JSONArray().apply {
                                 boundaryPoints.forEach { point -> put(JSONArray().put(point.latitude).put(point.longitude)) }
                             }.toString()
@@ -748,11 +748,16 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
                                 }
                             }
                         } else {
-                            importStatus.value = if (boundaryPoints.size < 3) "حدد ثلاث نقاط على الأقل قبل الحفظ" else "أدخل اسم المزرعة"
+                            importStatus.value = when {
+                                name.isEmpty() -> "أدخل اسم المزرعة"
+                                boundaryPoints.size < 3 -> "حدد ثلاث نقاط على الأقل قبل الحفظ"
+                                hasSelfIntersectingBoundary(boundaryPoints.toList()) -> "حدود الأرض تتقاطع مع نفسها. صحح ترتيب النقاط قبل الحفظ."
+                                else -> "تعذر حفظ بيانات المزرعة"
+                            }
                         }
                     },
                     modifier = Modifier.weight(1f),
-                    enabled = farmName.value.trim().isNotEmpty() && boundaryPoints.size >= 3
+                    enabled = farmName.value.trim().isNotEmpty() && boundaryPoints.size >= 3 && !hasSelfIntersectingBoundary(boundaryPoints.toList())
                 ) {
                     Text(if (editingFarmId.value == null) "حفظ المزرعة" else "حفظ التعديلات")
                 }
