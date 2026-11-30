@@ -279,6 +279,7 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
                                         .build()
                                     map.addOnMapClickListener { coordinate ->
                                         if (isDrawing.value) {
+                                            clearSentinelAnalysis()
                                             boundaryPoints.add(coordinate)
                                             boundarySource.value = "رسم على الخريطة"
                                             updateFarmBoundary(map, boundaryPoints.toList())
@@ -426,6 +427,7 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
                     OutlinedButton(
                         onClick = {
                             if (boundaryPoints.isNotEmpty()) {
+                                clearSentinelAnalysis()
                                 boundaryPoints.removeAt(boundaryPoints.lastIndex)
                                 updateFarmBoundary(mapState.value, boundaryPoints.toList())
                             }
@@ -436,6 +438,7 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
                     }
                     OutlinedButton(
                         onClick = {
+                            clearSentinelAnalysis()
                             boundaryPoints.clear()
                             updateFarmBoundary(mapState.value, emptyList())
                             isDrawing.value = true
