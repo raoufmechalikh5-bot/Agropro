@@ -934,8 +934,8 @@ private suspend fun searchLatestSentinelScene(points: List<LatLng>): SentinelSce
             val encodedItem = java.net.URLEncoder.encode(itemId, "UTF-8")
             val base = "https://planetarycomputer.microsoft.com/api/data/v1/item/tiles/WebMercatorQuad/{z}/{x}/{y}@1x?collection=sentinel-2-l2a&item=" + encodedItem
             val rgbUrl = base + "&assets=visual&asset_bidx=visual%7C1%2C2%2C3&nodata=0&format=png"
-            val ndviUrl = base + "&assets=B04&assets=B08&expression=%28B08-B04%29%2F%28B08%2BB04%29&asset_as_band=true&rescale=-1%2C1&colormap_name=rdylgn&nodata=0&format=png"
-            val ndmiUrl = base + "&assets=B8A&assets=B11&expression=%28B8A-B11%29%2F%28B8A%2BB11%29&asset_as_band=true&rescale=-1%2C1&colormap_name=rdbu&nodata=0&format=png"
+            val ndviUrl = base + "&assets=B04&assets=B08&expression=%28B08-B04%29%2F%28B08%2BB04%29&asset_as_band=true&rescale=-1%2C1&colormap_name=rdylgn&format=png"
+            val ndmiUrl = base + "&assets=B8A&assets=B11&expression=%28B8A-B11%29%2F%28B8A%2BB11%29&asset_as_band=true&rescale=-1%2C1&colormap_name=rdbu&format=png"
             SentinelSceneMetadata(
                 sceneId = itemId,
                 acquiredAt = date.take(10),
