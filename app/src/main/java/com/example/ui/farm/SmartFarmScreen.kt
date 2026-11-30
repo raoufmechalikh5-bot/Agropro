@@ -93,6 +93,8 @@ private const val FARM_MAP_STYLE = "https://tiles.openfreemap.org/styles/liberty
 private const val FARM_BOUNDARY_SOURCE = "farm-boundary-source"
 private const val FARM_SATELLITE_SOURCE = "farm-satellite-source"
 private const val FARM_SATELLITE_LAYER = "farm-satellite-layer"
+private const val FARM_NDVI_SOURCE = "farm-ndvi-source"
+private const val FARM_NDVI_LAYER = "farm-ndvi-layer"
 
 @Composable
 fun SmartFarmScreen(farmDao: SmartFarmDao) {
@@ -570,11 +572,12 @@ private data class SentinelSceneMetadata(
     val sceneId: String,
     val acquiredAt: String,
     val cloudCover: Double?,
-    val platform: String
+    val platform: String,
+    val rgbTileUrl: String,
+    val ndviTileUrl: String
 )
 
-private suspend fun searchLatestSentinelScene(points: List<LatLng>): SentinelSceneMetadata = withContext(Dispatchers.IO) {
-    require(points.size >= 3) { "حدود المزرعة غير مكتملة." }
+private fun buildFarmPolygon(points: List<LatLng>): JSONObject {
     val ring = JSONArray()
     points.forEach { ring.put(JSONArray().put(it.longitude).put(it.latitude)) }
     val first = points.first()
@@ -582,9 +585,13 @@ private suspend fun searchLatestSentinelScene(points: List<LatLng>): SentinelSce
     if (first.latitude != last.latitude || first.longitude != last.longitude) {
         ring.put(JSONArray().put(first.longitude).put(first.latitude))
     }
-    val polygon = JSONObject()
+    return JSONObject()
         .put("type", "Polygon")
         .put("coordinates", JSONArray().put(ring))
+}
+
+private suspend fun searchLatestSentinelScene(points: List<LatLng>): SentinelSceneMetadata = withContext(Dispatchers.IO) {
+    require(points.size >= 3) { "حدود المزرعة غير مكتملة." }
     val dateFormatter = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", java.util.Locale.US).apply {
         timeZone = java.util.TimeZone.getTimeZone("UTC")
     }
@@ -592,14 +599,15 @@ private suspend fun searchLatestSentinelScene(points: List<LatLng>): SentinelSce
     val start = now - 180L * 24L * 60L * 60L * 1000L
     val requestBody = JSONObject()
         .put("collections", JSONArray().put("sentinel-2-l2a"))
-        .put("intersects", polygon)
+        .put("intersects", buildFarmPolygon(points))
         .put("datetime", dateFormatter.format(start) + "/" + dateFormatter.format(now))
+        .put("query", JSONObject().put("eo:cloud_cover", JSONObject().put("lt", 80)))
         .put("limit", 100)
-    val connection = URL("https://stac.dataspace.copernicus.eu/v1/search").openConnection() as HttpURLConnection
+    val connection = URL("https://planetarycomputer.microsoft.com/api/stac/v1/search").openConnection() as HttpURLConnection
     try {
         connection.requestMethod = "POST"
         connection.connectTimeout = 20000
-        connection.readTimeout = 30000
+        connection.readTimeout = 45000
         connection.doOutput = true
         connection.setRequestProperty("Content-Type", "application/json")
         connection.setRequestProperty("Accept", "application/geo+json, application/json")
@@ -607,29 +615,101 @@ private suspend fun searchLatestSentinelScene(points: List<LatLng>): SentinelSce
         val responseCode = connection.responseCode
         val responseStream = if (responseCode in 200..299) connection.inputStream else connection.errorStream
         val response = responseStream?.bufferedReader()?.use { it.readText() }.orEmpty()
-        if (responseCode !in 200..299) throw IllegalStateException("تعذر الاتصال بفهرس Copernicus (HTTP " + responseCode + ").")
+        if (responseCode !in 200..299) throw IllegalStateException("تعذر الاتصال بفهرس الصور الفضائية (HTTP " + responseCode + ").")
         val features = JSONObject(response).optJSONArray("features") ?: JSONArray()
-        if (features.length() == 0) throw IllegalStateException("لم نعثر على صور Sentinel-2 لهذه المنطقة خلال آخر 180 يوماً.")
+        if (features.length() == 0) throw IllegalStateException("لم نعثر على مشاهد Sentinel-2 لهذه المنطقة خلال آخر 180 يوماً.")
         val scenes = (0 until features.length()).mapNotNull { index ->
             val feature = features.optJSONObject(index) ?: return@mapNotNull null
             val properties = feature.optJSONObject("properties") ?: return@mapNotNull null
+            val assets = feature.optJSONObject("assets") ?: return@mapNotNull null
+            if (!assets.has("visual")) return@mapNotNull null
             val date = properties.optString("datetime").takeIf { it.isNotBlank() && it != "null" } ?: return@mapNotNull null
             val cloud = if (properties.has("eo:cloud_cover") && !properties.isNull("eo:cloud_cover")) properties.optDouble("eo:cloud_cover") else null
+            val itemId = feature.optString("id", "")
+            if (itemId.isBlank()) return@mapNotNull null
+            val encodedItem = java.net.URLEncoder.encode(itemId, "UTF-8")
+            val base = "https://planetarycomputer.microsoft.com/api/data/v1/item/tiles/WebMercatorQuad/{z}/{x}/{y}@1x?collection=sentinel-2-l2a&item=" + encodedItem
+            val rgbUrl = base + "&assets=visual&asset_bidx=visual%7C1%2C2%2C3&nodata=0&format=png"
+            val ndviUrl = base + "&assets=B04&assets=B08&expression=%28B08-B04%29%2F%28B08%2BB04%29&asset_as_band=true&rescale=-1%2C1&colormap_name=rdylgn&nodata=0&format=png"
             SentinelSceneMetadata(
-                sceneId = feature.optString("id", "Sentinel-2"),
+                sceneId = itemId,
                 acquiredAt = date.take(10),
                 cloudCover = cloud,
-                platform = properties.optString("platform", "Sentinel-2")
+                platform = properties.optString("platform", "Sentinel-2"),
+                rgbTileUrl = rgbUrl,
+                ndviTileUrl = ndviUrl
             )
         }
-        if (scenes.isEmpty()) throw IllegalStateException("بيانات المشاهد المسترجعة غير مكتملة.")
-        val clearScenes = scenes.filter { it.cloudCover != null && it.cloudCover <= 50.0 }
-        val selected = if (clearScenes.isNotEmpty()) {
-            clearScenes.maxByOrNull { it.acquiredAt }
+        if (scenes.isEmpty()) throw IllegalStateException("لم تتضمن نتائج الأرشيف مشاهد قابلة للعرض.")
+        val lowCloudRecent = scenes.filter { (it.cloudCover ?: 100.0) <= 30.0 }
+        val selected = if (lowCloudRecent.isNotEmpty()) {
+            lowCloudRecent.maxByOrNull { it.acquiredAt }
         } else {
             scenes.minWithOrNull(compareBy<SentinelSceneMetadata> { it.cloudCover ?: Double.MAX_VALUE }.thenByDescending { it.acquiredAt })
         }
         selected ?: throw IllegalStateException("لم نتمكن من اختيار مشهد مناسب.")
+    } finally {
+        connection.disconnect()
+    }
+}
+
+private fun updateSentinelMapLayers(
+    map: MapLibreMap?,
+    scene: SentinelSceneMetadata,
+    selectedMode: String
+): Pair<RasterLayer, RasterLayer>? {
+    val style = map?.style ?: return null
+    if (style.getLayer(FARM_SATELLITE_LAYER) != null) style.removeLayer(FARM_SATELLITE_LAYER)
+    if (style.getLayer(FARM_NDVI_LAYER) != null) style.removeLayer(FARM_NDVI_LAYER)
+    if (style.getSource(FARM_SATELLITE_SOURCE) != null) style.removeSource(FARM_SATELLITE_SOURCE)
+    if (style.getSource(FARM_NDVI_SOURCE) != null) style.removeSource(FARM_NDVI_SOURCE)
+
+    val attribution = "Sentinel-2 © Copernicus / ESA · Microsoft Planetary Computer"
+    val rgbTiles = TileSet("2.0.0", scene.rgbTileUrl).apply { this.attribution = attribution }
+    val ndviTiles = TileSet("2.0.0", scene.ndviTileUrl).apply { this.attribution = attribution }
+    style.addSource(RasterSource(FARM_SATELLITE_SOURCE, rgbTiles, 256))
+    style.addSource(RasterSource(FARM_NDVI_SOURCE, ndviTiles, 256))
+
+    val rgbLayer = RasterLayer(FARM_SATELLITE_LAYER, FARM_SATELLITE_SOURCE)
+        .withProperties(visibility(if (selectedMode == "rgb") Property.VISIBLE else Property.NONE))
+    val ndviLayer = RasterLayer(FARM_NDVI_LAYER, FARM_NDVI_SOURCE)
+        .withProperties(visibility(if (selectedMode == "ndvi") Property.VISIBLE else Property.NONE))
+    style.addLayerBelow(rgbLayer, "farm-boundary-fill")
+    style.addLayerBelow(ndviLayer, "farm-boundary-fill")
+    return rgbLayer to ndviLayer
+}
+
+private suspend fun calculateSentinelNdviMean(points: List<LatLng>, itemId: String): Double = withContext(Dispatchers.IO) {
+    val encodedItem = java.net.URLEncoder.encode(itemId, "UTF-8")
+    val endpoint = "https://planetarycomputer.microsoft.com/api/data/v1/item/statistics" +
+        "?collection=sentinel-2-l2a&item=" + encodedItem +
+        "&assets=B04&assets=B08&expression=%28B08-B04%29%2F%28B08%2BB04%29&asset_as_band=true&max_size=1024"
+    val connection = URL(endpoint).openConnection() as HttpURLConnection
+    try {
+        connection.requestMethod = "POST"
+        connection.connectTimeout = 20000
+        connection.readTimeout = 60000
+        connection.doOutput = true
+        connection.setRequestProperty("Content-Type", "application/geo+json")
+        connection.setRequestProperty("Accept", "application/json")
+        val feature = JSONObject()
+            .put("type", "Feature")
+            .put("properties", JSONObject())
+            .put("geometry", buildFarmPolygon(points))
+        connection.outputStream.use { it.write(feature.toString().toByteArray(Charsets.UTF_8)) }
+        val responseCode = connection.responseCode
+        val responseStream = if (responseCode in 200..299) connection.inputStream else connection.errorStream
+        val response = responseStream?.bufferedReader()?.use { it.readText() }.orEmpty()
+        if (responseCode !in 200..299) throw IllegalStateException("تعذر حساب متوسط NDVI (HTTP " + responseCode + ").")
+        val statistics = JSONObject(response).optJSONObject("properties")?.optJSONObject("statistics")
+            ?: throw IllegalStateException("لم تصل إحصاءات NDVI من خدمة الصور.")
+        val keys = statistics.keys()
+        if (!keys.hasNext()) throw IllegalStateException("لا توجد قيم صالحة لحساب NDVI داخل حدود المزرعة.")
+        val bandStats = statistics.optJSONObject(keys.next())
+            ?: throw IllegalStateException("بيانات NDVI غير مكتملة.")
+        val mean = bandStats.optDouble("mean", Double.NaN)
+        if (!mean.isFinite()) throw IllegalStateException("تعذر استخراج متوسط NDVI.")
+        mean.coerceIn(-1.0, 1.0)
     } finally {
         connection.disconnect()
     }
