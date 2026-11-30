@@ -926,7 +926,7 @@ private suspend fun searchLatestSentinelScene(points: List<LatLng>): SentinelSce
             val feature = features.optJSONObject(index) ?: return@mapNotNull null
             val properties = feature.optJSONObject("properties") ?: return@mapNotNull null
             val assets = feature.optJSONObject("assets") ?: return@mapNotNull null
-            if (!assets.has("visual")) return@mapNotNull null
+            if (!assets.has("visual") || !assets.has("B04") || !assets.has("B08") || !assets.has("B8A") || !assets.has("B11")) return@mapNotNull null
             val date = properties.optString("datetime").takeIf { it.isNotBlank() && it != "null" } ?: return@mapNotNull null
             val cloud = if (properties.has("eo:cloud_cover") && !properties.isNull("eo:cloud_cover")) properties.optDouble("eo:cloud_cover") else null
             val itemId = feature.optString("id", "")
@@ -1218,8 +1218,8 @@ private suspend fun searchPreviousSentinelScene(
                 cloudCover = cloud,
                 platform = props.optString("platform", "Sentinel-2"),
                 rgbTileUrl = base + "&assets=visual&asset_bidx=visual%7C1%2C2%2C3&nodata=0&format=png",
-                ndviTileUrl = base + "&assets=B04&assets=B08&expression=%28B08-B04%29%2F%28B08%2BB04%29&asset_as_band=true&rescale=-1%2C1&colormap_name=rdylgn&nodata=0&format=png",
-                ndmiTileUrl = base + "&assets=B8A&assets=B11&expression=%28B8A-B11%29%2F%28B8A%2BB11%29&asset_as_band=true&rescale=-1%2C1&colormap_name=rdbu&nodata=0&format=png"
+                ndviTileUrl = base + "&assets=B04&assets=B08&expression=%28B08-B04%29%2F%28B08%2BB04%29&asset_as_band=true&rescale=-1%2C1&colormap_name=rdylgn&format=png",
+                ndmiTileUrl = base + "&assets=B8A&assets=B11&expression=%28B8A-B11%29%2F%28B8A%2BB11%29&asset_as_band=true&rescale=-1%2C1&colormap_name=rdbu&format=png"
             )
         }
         val acceptable = candidates.filter { (it.cloudCover ?: 100.0) <= 30.0 }
