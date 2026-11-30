@@ -116,6 +116,7 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
     val previousScene = remember { mutableStateOf<SentinelSceneMetadata?>(null) }
     val previousNdviMean = remember { mutableStateOf<Double?>(null) }
     val previousNdmiMean = remember { mutableStateOf<Double?>(null) }
+    val comparisonStatus = remember { mutableStateOf("") }
     val ndviStatus = remember { mutableStateOf("") }
     val ndmiStatus = remember { mutableStateOf("") }
     val sentinelStatus = remember { mutableStateOf("ارسم حدود المزرعة ثم ابحث عن مشاهد Sentinel-2.") }
@@ -446,6 +447,7 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
                                 previousScene.value = null
                                 previousNdviMean.value = null
                                 previousNdmiMean.value = null
+                                comparisonStatus.value = "جارٍ البحث عن صورة سابقة للمقارنة..."
                                 try {
                                     val result = searchLatestSentinelScene(boundaryPoints.toList())
                                     sentinelMetadata.value = result
@@ -490,10 +492,12 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
                                         previousScene.value = previous
                                         previousNdviMean.value = calculateSentinelIndexMean(boundaryPoints.toList(), previous.sceneId, "B04", "B08", "%28B08-B04%29%2F%28B08%2BB04%29")
                                         previousNdmiMean.value = calculateSentinelIndexMean(boundaryPoints.toList(), previous.sceneId, "B8A", "B11", "%28B8A-B11%29%2F%28B8A%2BB11%29")
-                                    } catch (_: Exception) {
+                                        comparisonStatus.value = "اكتملت مقارنة المشهدين."
+                                    } catch (comparisonError: Exception) {
                                         previousScene.value = null
                                         previousNdviMean.value = null
                                         previousNdmiMean.value = null
+                                        comparisonStatus.value = comparisonError.message ?: "لا تتوفر صورة سابقة صالحة للمقارنة حالياً."
                                     }
                                 } catch (error: Exception) {
                                     sentinelStatus.value = error.message ?: "تعذر جلب بيانات القمر الصناعي حالياً."
@@ -518,7 +522,7 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
                         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                             Text("آخر مشهد متاح", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
                             Text("تاريخ الالتقاط: " + scene.acquiredAt, style = MaterialTheme.typography.bodyMedium)
-                            Text("نسبة الغيوم في المشهد: " + (scene.cloudCover?.let { String.format(java.util.Locale.US, "%.1f%%", it) } ?: "غير متاحة"), style = MaterialTheme.typography.bodyMedium)
+                            Text("نسبة الغيوم في المشهد بالكامل (ليست داخل حدود المزرعة): " + (scene.cloudCover?.let { String.format(java.util.Locale.US, "%.1f%%", it) } ?: "غير متاحة"), style = MaterialTheme.typography.bodyMedium)
                             Text("القمر: " + scene.platform, style = MaterialTheme.typography.bodyMedium)
                             Text("معرّف المشهد: " + scene.sceneId, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Text("دقة النطاقات الحمراء وNIR المستخدمة في NDVI: 10 أمتار/بكسل", style = MaterialTheme.typography.bodySmall)
@@ -551,6 +555,9 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
                             }
                             if (ndviStatus.value.isNotBlank()) {
                                 Text(ndviStatus.value, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            if (comparisonStatus.value.isNotBlank()) {
+                                Text(comparisonStatus.value, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             if (previousScene.value != null && previousNdviMean.value != null && ndviMean.value != null) {
                                 Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(MaterialTheme.colorScheme.outlineVariant))
