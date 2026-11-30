@@ -124,6 +124,7 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
     val sentinelStatus = remember { mutableStateOf("ارسم حدود المزرعة ثم ابحث عن مشاهد Sentinel-2.") }
     val sentinelMetadata = remember { mutableStateOf<SentinelSceneMetadata?>(null) }
     val isSearchingSentinel = remember { mutableStateOf(false) }
+    val sentinelRequestId = remember { mutableStateOf(0) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val mapViewState = remember { mutableStateOf<MapView?>(null) }
     val mapState = remember { mutableStateOf<MapLibreMap?>(null) }
@@ -131,6 +132,8 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
     val isDrawing = remember { mutableStateOf(true) }
     val importStatus = remember { mutableStateOf("ارسم الحدود على الخريطة أو استورد ملفاً جاهزاً") }
     val clearSentinelAnalysis = {
+        sentinelRequestId.value += 1
+        isSearchingSentinel.value = false
         rgbLayerState.value?.setProperties(visibility("none"))
         ndviLayerState.value?.setProperties(visibility("none"))
         ndmiLayerState.value?.setProperties(visibility("none"))
@@ -194,7 +197,9 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
             lifecycle.addObserver(observer)
             onDispose {
                 lifecycle.removeObserver(observer)
-                mapView.onDestroy()
+                if (lifecycle.currentState != Lifecycle.State.DESTROYED) {
+                    mapView.onDestroy()
+                }
                 mapViewState.value = null
                 mapState.value = null
             }
@@ -468,6 +473,7 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
                             sentinelStatus.value = "ارسم حدود المزرعة أو افتح مزرعة محفوظة أولاً."
                         } else {
                             scope.launch {
+                                val requestId = sentinelRequestId.value
                                 isSearchingSentinel.value = true
                                 sentinelStatus.value = "جارٍ البحث في أرشيف Sentinel-2..."
                                 ndviStatus.value = ""
@@ -482,9 +488,11 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
                                 comparisonStatus.value = "جارٍ البحث عن صورة سابقة للمقارنة..."
                                 try {
                                     val result = searchLatestSentinelScene(boundaryPoints.toList())
+                                    if (sentinelRequestId.value != requestId) return@launch
                                     sentinelMetadata.value = result
                                     selectedMapLayer.value = "rgb"
                                     val layers = updateSentinelMapLayers(mapState.value, result, "rgb")
+                                    if (sentinelRequestId.value != requestId) return@launch
                                     if (layers != null) {
                                         rgbLayerState.value = layers.first
                                         ndviLayerState.value = layers.second
@@ -502,6 +510,7 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
                                             "B08",
                                             "%28B08-B04%29%2F%28B08%2BB04%29"
                                         )
+                                        if (sentinelRequestId.value != requestId) return@launch
                                         ndviStats.value = stats
                                         ndviMean.value = stats.mean
                                         ndviStatus.value = "اكتمل حساب مؤشر الغطاء النباتي."
@@ -517,6 +526,7 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
                                             "B11",
                                             "%28B8A-B11%29%2F%28B8A%2BB11%29"
                                         )
+                                        if (sentinelRequestId.value != requestId) return@launch
                                         ndmiStats.value = stats
                                         ndmiMean.value = stats.mean
                                         ndmiStatus.value = "اكتمل حساب مؤشر NDMI."
@@ -525,9 +535,14 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
                                     }
                                     try {
                                         val previous = searchPreviousSentinelScene(boundaryPoints.toList(), result.sceneId, result.acquiredAt)
+                                        if (sentinelRequestId.value != requestId) return@launch
                                         previousScene.value = previous
-                                        previousNdviMean.value = calculateSentinelIndexStats(boundaryPoints.toList(), previous.sceneId, "B04", "B08", "%28B08-B04%29%2F%28B08%2BB04%29").mean
-                                        previousNdmiMean.value = calculateSentinelIndexStats(boundaryPoints.toList(), previous.sceneId, "B8A", "B11", "%28B8A-B11%29%2F%28B8A%2BB11%29").mean
+                                        val previousNdvi = calculateSentinelIndexStats(boundaryPoints.toList(), previous.sceneId, "B04", "B08", "%28B08-B04%29%2F%28B08%2BB04%29").mean
+                                        if (sentinelRequestId.value != requestId) return@launch
+                                        previousNdviMean.value = previousNdvi
+                                        val previousNdmi = calculateSentinelIndexStats(boundaryPoints.toList(), previous.sceneId, "B8A", "B11", "%28B8A-B11%29%2F%28B8A%2BB11%29").mean
+                                        if (sentinelRequestId.value != requestId) return@launch
+                                        previousNdmiMean.value = previousNdmi
                                         comparisonStatus.value = "اكتملت مقارنة المشهدين."
                                     } catch (comparisonError: Exception) {
                                         previousScene.value = null
@@ -536,9 +551,13 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
                                         comparisonStatus.value = comparisonError.message ?: "لا تتوفر صورة سابقة صالحة للمقارنة حالياً."
                                     }
                                 } catch (error: Exception) {
-                                    sentinelStatus.value = error.message ?: "تعذر جلب بيانات القمر الصناعي حالياً."
+                                    if (sentinelRequestId.value == requestId) {
+                                        sentinelStatus.value = error.message ?: "تعذر جلب بيانات القمر الصناعي حالياً."
+                                    }
                                 } finally {
-                                    isSearchingSentinel.value = false
+                                    if (sentinelRequestId.value == requestId) {
+                                        isSearchingSentinel.value = false
+                                    }
                                 }
                             }
                         }
