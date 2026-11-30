@@ -522,6 +522,7 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
                                             ndviStatus.value = analysisError.message ?: "تعذر حساب متوسط NDVI."
                                         }
                                     }
+                                    if (sentinelRequestId.value != requestId) return@launch
                                     ndmiStatus.value = "جارٍ حساب مؤشر رطوبة الغطاء النباتي NDMI..."
                                     try {
                                         val stats = calculateSentinelIndexStats(
@@ -540,6 +541,7 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
                                             ndmiStatus.value = analysisError.message ?: "تعذر حساب متوسط NDMI."
                                         }
                                     }
+                                    if (sentinelRequestId.value != requestId) return@launch
                                     try {
                                         val previous = searchPreviousSentinelScene(boundaryPoints.toList(), result.sceneId, result.acquiredAt)
                                         if (sentinelRequestId.value != requestId) return@launch
