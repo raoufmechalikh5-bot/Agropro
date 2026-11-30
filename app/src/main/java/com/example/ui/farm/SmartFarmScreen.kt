@@ -102,8 +102,11 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
     val farmName = remember { mutableStateOf("") }
     val editingFarmId = remember { mutableStateOf<Long?>(null) }
     val boundarySource = remember { mutableStateOf("رسم على الخريطة") }
-    val isSatelliteView = remember { mutableStateOf(false) }
-    val satelliteLayerState = remember { mutableStateOf<RasterLayer?>(null) }
+    val selectedMapLayer = remember { mutableStateOf("map") }
+    val rgbLayerState = remember { mutableStateOf<RasterLayer?>(null) }
+    val ndviLayerState = remember { mutableStateOf<RasterLayer?>(null) }
+    val ndviMean = remember { mutableStateOf<Double?>(null) }
+    val ndviStatus = remember { mutableStateOf("") }
     val sentinelStatus = remember { mutableStateOf("ارسم حدود المزرعة ثم ابحث عن مشاهد Sentinel-2.") }
     val sentinelMetadata = remember { mutableStateOf<SentinelSceneMetadata?>(null) }
     val isSearchingSentinel = remember { mutableStateOf(false) }
@@ -211,17 +214,6 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
                                         FeatureCollection.fromFeatures(emptyList())
                                     )
                                     style.addSource(source)
-                                    val satelliteTiles = TileSet(
-                                        "2.0.0",
-                                        "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
-                                    ).apply {
-                                        attribution = "Source: Esri, Vantor, Earthstar Geographics, and GIS User Community"
-                                    }
-                                    style.addSource(RasterSource(FARM_SATELLITE_SOURCE, satelliteTiles, 256))
-                                    val satelliteLayer = RasterLayer(FARM_SATELLITE_LAYER, FARM_SATELLITE_SOURCE)
-                                        .withProperties(visibility(if (isSatelliteView.value) Property.VISIBLE else Property.NONE))
-                                    style.addLayer(satelliteLayer)
-                                    satelliteLayerState.value = satelliteLayer
                                     style.addLayer(
                                         FillLayer("farm-boundary-fill", FARM_BOUNDARY_SOURCE).withProperties(
                                             fillColor("#43A047"),
@@ -269,32 +261,22 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
                     shape = RoundedCornerShape(12.dp)
                 ) {
                     Row(modifier = Modifier.padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            "خريطة",
-                            modifier = Modifier.clickable {
-                                isSatelliteView.value = false
-                                satelliteLayerState.value?.setProperties(visibility(Property.NONE))
-                            }.background(
-                                if (!isSatelliteView.value) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
-                                RoundedCornerShape(8.dp)
-                            ).padding(horizontal = 11.dp, vertical = 8.dp),
-                            color = MaterialTheme.colorScheme.onSurface,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Text(
-                            "فضائية",
-                            modifier = Modifier.clickable {
-                                isSatelliteView.value = true
-                                satelliteLayerState.value?.setProperties(visibility(Property.VISIBLE))
-                            }.background(
-                                if (isSatelliteView.value) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
-                                RoundedCornerShape(8.dp)
-                            ).padding(horizontal = 11.dp, vertical = 8.dp),
-                            color = MaterialTheme.colorScheme.onSurface,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold
-                        )
+                        listOf("map" to "خريطة", "rgb" to "صورة", "ndvi" to "NDVI").forEach { (mode, label) ->
+                            Text(
+                                label,
+                                modifier = Modifier.clickable {
+                                    selectedMapLayer.value = mode
+                                    rgbLayerState.value?.setProperties(visibility(if (mode == "rgb") Property.VISIBLE else Property.NONE))
+                                    ndviLayerState.value?.setProperties(visibility(if (mode == "ndvi") Property.VISIBLE else Property.NONE))
+                                }.background(
+                                    if (selectedMapLayer.value == mode) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
+                                    RoundedCornerShape(8.dp)
+                                ).padding(horizontal = 9.dp, vertical = 8.dp),
+                                color = MaterialTheme.colorScheme.onSurface,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
                     }
                 }
 
@@ -306,7 +288,7 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
                     shape = RoundedCornerShape(8.dp)
                 ) {
                     Text(
-                        text = if (isSatelliteView.value) "Imagery © Esri · Vantor · Earthstar" else "© OpenStreetMap · © OpenMapTiles",
+                        text = if (selectedMapLayer.value == "map") "© OpenStreetMap · © OpenMapTiles" else "Sentinel-2 · Copernicus/ESA · Microsoft Planetary Computer",
                         modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
