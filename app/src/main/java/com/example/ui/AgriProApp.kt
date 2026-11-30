@@ -502,6 +502,17 @@ fun AgriProApp() {
                                             restoreState = true
                                         }
                                     }
+                                },
+                                onSelectSmartFarm = {
+                                    if (currentRoute != "smart_farm") {
+                                        navController.navigate("smart_farm") {
+                                            popUpTo(navController.graph.findStartDestination().id) {
+                                                saveState = true
+                                            }
+                                            launchSingleTop = true
+                                            restoreState = true
+                                        }
+                                    }
                                 }
                             )
                         }
@@ -728,7 +739,8 @@ private fun AgroProSplash(onFinished: () -> Unit) {
 private fun AgroBottomNavigationBar(
     destinations: List<AgriDestination>,
     currentRoute: String,
-    onSelectDestination: (AgriDestination) -> Unit
+    onSelectDestination: (AgriDestination) -> Unit,
+    onSelectSmartFarm: () -> Unit
 ) {
     val barShape = RoundedCornerShape(24.dp)
 
@@ -810,6 +822,67 @@ private fun AgroBottomNavigationBar(
                             color = contentColor
                         )
                     }
+                }
+            }
+
+            val smartFarmSelected = currentRoute == "smart_farm"
+            val smartFarmInteraction = remember { MutableInteractionSource() }
+            val smartFarmPressed by smartFarmInteraction.collectIsPressedAsState()
+            val smartFarmScale by animateFloatAsState(
+                targetValue = if (smartFarmPressed) 0.92f else 1f,
+                animationSpec = tween(durationMillis = if (smartFarmPressed) 100 else 220, easing = UltraSmoothEasing),
+                label = "SmartFarmPressScale"
+            )
+            val smartFarmColor by animateColorAsState(
+                targetValue = if (smartFarmSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                animationSpec = tween(durationMillis = 220),
+                label = "SmartFarmContentColor"
+            )
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .clip(RoundedCornerShape(18.dp))
+                    .clickable(
+                        interactionSource = smartFarmInteraction,
+                        indication = null,
+                        onClick = onSelectSmartFarm
+                    )
+                    .testTag("nav_smart_farm")
+                    .graphicsLayer { scaleX = smartFarmScale; scaleY = smartFarmScale },
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(
+                            if (smartFarmSelected) MaterialTheme.colorScheme.primaryContainer
+                            else Color.Transparent
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Eco,
+                        contentDescription = agroText("المزرعة"),
+                        tint = smartFarmColor,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = smartFarmSelected,
+                    enter = fadeIn(tween(160)) + scaleIn(initialScale = 0.96f, animationSpec = tween(160)),
+                    exit = fadeOut(tween(120))
+                ) {
+                    Text(
+                        text = agroText("المزرعة"),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                        fontWeight = FontWeight.SemiBold,
+                        color = smartFarmColor
+                    )
                 }
             }
         }
