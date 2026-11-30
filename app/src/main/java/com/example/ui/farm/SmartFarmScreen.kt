@@ -1,6 +1,17 @@
 package com.example.ui.farm
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.os.Bundle
+import android.os.Looper
+import com.google.android.gms.location.LocationCallback
+import com.google.android.gms.location.LocationRequest
+import com.google.android.gms.location.LocationResult
+import com.google.android.gms.location.LocationServices
+import com.google.android.gms.location.Priority
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,6 +28,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Eco
+import androidx.compose.material.icons.filled.GpsFixed
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Undo
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -76,6 +89,42 @@ fun SmartFarmScreen() {
     val mapState = remember { mutableStateOf<MapLibreMap?>(null) }
     val boundaryPoints = remember { mutableStateListOf<LatLng>() }
     val isDrawing = remember { mutableStateOf(true) }
+    val isGpsTracking = remember { mutableStateOf(false) }
+    val gpsStatus = remember { mutableStateOf("يمكنك تسجيل حدود الأرض بالمشي حولها") }
+    val fusedLocationClient = remember(context) {
+        LocationServices.getFusedLocationProviderClient(context)
+    }
+    val locationCallback = remember {
+        object : LocationCallback() {
+            override fun onLocationResult(result: LocationResult) {
+                val location = result.lastLocation ?: return
+                val point = LatLng(location.latitude, location.longitude)
+                val previous = boundaryPoints.lastOrNull()
+                if (previous == null || previous.distanceTo(point) >= 4.0) {
+                    boundaryPoints.add(point)
+                    updateFarmBoundary(mapState.value, boundaryPoints.toList())
+                    gpsStatus.value = "تم تسجيل ${boundaryPoints.size} نقاط من مسارك"
+                    if (boundaryPoints.size == 1) {
+                        mapState.value?.animateCamera(
+                            org.maplibre.android.camera.CameraUpdateFactory.newLatLngZoom(point, 17.0)
+                        )
+                    }
+                }
+            }
+        }
+    }
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { permissions ->
+        val granted = permissions[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+            permissions[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+        if (granted) {
+            startFarmGpsTracking(context, fusedLocationClient, locationCallback,
+                isGpsTracking, isDrawing, gpsStatus)
+        } else {
+            gpsStatus.value = "لم يتم منح إذن الموقع. يمكنك الرسم يدوياً على الخريطة."
+        }
+    }
 
     DisposableEffect(lifecycle, mapViewState.value) {
         val mapView = mapViewState.value
@@ -95,6 +144,8 @@ fun SmartFarmScreen() {
             lifecycle.addObserver(observer)
             onDispose {
                 lifecycle.removeObserver(observer)
+                fusedLocationClient.removeLocationUpdates(locationCallback)
+                isGpsTracking.value = false
                 mapView.onDestroy()
                 mapViewState.value = null
                 mapState.value = null
@@ -254,12 +305,59 @@ fun SmartFarmScreen() {
                     }
                 }
 
+                Button(
+                    onClick = {
+                        if (isGpsTracking.value) {
+                            fusedLocationClient.removeLocationUpdates(locationCallback)
+                            isGpsTracking.value = false
+                            isDrawing.value = false
+                            gpsStatus.value = "توقف التسجيل — ${boundaryPoints.size} نقاط مسجلة مؤقتاً"
+                        } else {
+                            val fineGranted = ContextCompat.checkSelfPermission(
+                                context, Manifest.permission.ACCESS_FINE_LOCATION
+                            ) == PackageManager.PERMISSION_GRANTED
+                            val coarseGranted = ContextCompat.checkSelfPermission(
+                                context, Manifest.permission.ACCESS_COARSE_LOCATION
+                            ) == PackageManager.PERMISSION_GRANTED
+                            if (fineGranted || coarseGranted) {
+                                startFarmGpsTracking(context, fusedLocationClient, locationCallback,
+                                    isGpsTracking, isDrawing, gpsStatus)
+                            } else {
+                                permissionLauncher.launch(arrayOf(
+                                    Manifest.permission.ACCESS_FINE_LOCATION,
+                                    Manifest.permission.ACCESS_COARSE_LOCATION
+                                ))
+                            }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (isGpsTracking.value) MaterialTheme.colorScheme.error
+                        else MaterialTheme.colorScheme.primary
+                    )
+                ) {
+                    Icon(
+                        imageVector = if (isGpsTracking.value) Icons.Default.Stop else Icons.Default.GpsFixed,
+                        contentDescription = null
+                    )
+                    Text(
+                        if (isGpsTracking.value) "إيقاف تسجيل المسار" else "تسجيل حدود الأرض بالمشي (GPS)",
+                        modifier = Modifier.padding(start = 8.dp)
+                    )
+                }
+                Text(
+                    text = gpsStatus.value,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Button(
                         onClick = { isDrawing.value = !isDrawing.value },
+                        enabled = !isGpsTracking.value,
                         modifier = Modifier.weight(1f),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = if (isDrawing.value) MaterialTheme.colorScheme.primary
@@ -283,9 +381,14 @@ fun SmartFarmScreen() {
                     }
                     OutlinedButton(
                         onClick = {
+                            if (isGpsTracking.value) {
+                                fusedLocationClient.removeLocationUpdates(locationCallback)
+                                isGpsTracking.value = false
+                            }
                             boundaryPoints.clear()
                             updateFarmBoundary(mapState.value, emptyList())
                             isDrawing.value = true
+                            gpsStatus.value = "تم مسح النقاط. يمكنك البدء من جديد."
                         },
                         enabled = boundaryPoints.isNotEmpty()
                     ) {
@@ -294,7 +397,7 @@ fun SmartFarmScreen() {
                 }
 
                 Text(
-                    text = "يمكنك تحريك الخريطة وتكبيرها، ثم وضع نقطة عند كل زاوية من أرضك. حفظ المزرعة وتسجيل المحيط عبر GPS سيضافان في الخطوات التالية.",
+                    text = "للرسم اليدوي اضغط على زوايا الأرض. ولتسجيل المحيط، اضغط زر GPS وامشِ حول حدود المزرعة ثم أوقف التسجيل.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -307,6 +410,38 @@ fun SmartFarmScreen() {
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         Spacer(modifier = Modifier.height(2.dp))
+    }
+}
+
+private fun startFarmGpsTracking(
+    context: android.content.Context,
+    client: com.google.android.gms.location.FusedLocationProviderClient,
+    callback: LocationCallback,
+    trackingState: androidx.compose.runtime.MutableState<Boolean>,
+    drawingState: androidx.compose.runtime.MutableState<Boolean>,
+    status: androidx.compose.runtime.MutableState<String>
+) {
+    val fineGranted = ContextCompat.checkSelfPermission(
+        context, Manifest.permission.ACCESS_FINE_LOCATION
+    ) == PackageManager.PERMISSION_GRANTED
+    val coarseGranted = ContextCompat.checkSelfPermission(
+        context, Manifest.permission.ACCESS_COARSE_LOCATION
+    ) == PackageManager.PERMISSION_GRANTED
+    if (!fineGranted && !coarseGranted) {
+        status.value = "إذن الموقع غير متاح. اسمح للتطبيق بالوصول إلى الموقع أولاً."
+        return
+    }
+    val request = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 3000L)
+        .setMinUpdateIntervalMillis(2000L)
+        .setMinUpdateDistanceMeters(3f)
+        .build()
+    try {
+        client.requestLocationUpdates(request, callback, Looper.getMainLooper())
+        trackingState.value = true
+        drawingState.value = false
+        status.value = "التسجيل جارٍ — امشِ ببطء حول حدود أرضك"
+    } catch (_: SecurityException) {
+        status.value = "تعذر الوصول إلى الموقع. تحقق من أذونات GPS."
     }
 }
 
