@@ -536,6 +536,20 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
                             if (ndviStatus.value.isNotBlank()) {
                                 Text(ndviStatus.value, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
+                            if (ndviMean.value != null || ndmiMean.value != null) {
+                                Divider(color = MaterialTheme.colorScheme.outlineVariant)
+                                Text("توصيات أولية للمزرعة", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                buildFarmRecommendations(ndviMean.value, ndmiMean.value, farmCropName.value).forEach { recommendation ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                                        verticalAlignment = Alignment.Top
+                                    ) {
+                                        Text("•", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                                        Text(recommendation, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                                    }
+                                }
+                            }
                         }
                     }
                     Text(
@@ -651,6 +665,29 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
 
         Spacer(modifier = Modifier.height(2.dp))
     }
+}
+
+private fun buildFarmRecommendations(ndvi: Double?, ndmi: Double?, cropName: String): List<String> {
+    val recommendations = mutableListOf<String>()
+    val cropLabel = cropName.trim().takeIf { it.isNotEmpty() }?.let { " لمحصول $it" }.orEmpty()
+    if (ndvi != null) {
+        when {
+            ndvi < 0.2 -> recommendations.add("الغطاء النباتي$cropLabel منخفض في المشهد؛ راجع مرحلة النمو، وكثافة الزراعة، والمناطق المكشوفة ميدانياً.")
+            ndvi < 0.45 -> recommendations.add("الغطاء النباتي$cropLabel منخفض إلى متوسط؛ قارن المناطق الأقل خضرة ببقية الحقل وافحصها ميدانياً.")
+            ndvi < 0.65 -> recommendations.add("الغطاء النباتي$cropLabel متوسط إلى جيد؛ راقب تغير المؤشر في المشاهد القادمة.")
+            else -> recommendations.add("المشهد يُظهر غطاءً نباتياً كثيفاً$cropLabel؛ استمر في المتابعة وقارن المؤشر حسب مرحلة النمو.")
+        }
+    }
+    if (ndmi != null && ndmi < 0.1) {
+        recommendations.add("مؤشر رطوبة الغطاء النباتي منخفض نسبياً؛ افحص رطوبة التربة وانتظام شبكة الري قبل إجراء أي تعديل في برنامج السقي.")
+    } else if (ndmi != null && ndmi >= 0.1) {
+        recommendations.add("مؤشر رطوبة الغطاء النباتي لا يظهر انخفاضاً واضحاً في متوسط الحقل؛ تابع المناطق المختلفة ولا تعتمد على المتوسط وحده.")
+    }
+    if (ndvi != null && ndmi != null && ndvi < 0.3 && ndmi < 0.1) {
+        recommendations.add("اجمع بين فحص كثافة النباتات وفحص التربة في البقع الضعيفة؛ لا يمكن تحديد السبب من المؤشرات الفضائية وحدها.")
+    }
+    recommendations.add("أعد المقارنة مع صورة لاحقة من موسم النمو نفسه وبظروف غيوم مناسبة لرصد التغير، ولا تعتبر المؤشرات تشخيصاً للأمراض أو الآفات.")
+    return recommendations
 }
 
 private data class SentinelSceneMetadata(
