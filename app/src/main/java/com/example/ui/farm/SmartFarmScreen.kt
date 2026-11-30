@@ -268,7 +268,7 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
                                 label,
                                 modifier = Modifier.clickable {
                                     selectedMapLayer.value = mode
-                                    rgbLayerState.value?.setProperties(visibility(if (mode == "rgb") Property.VISIBLE else Property.NONE))
+                                    rgbLayerState.value?.setProperties(visibility(if (mode == "rgb") "visible" else "none"))
                                     ndviLayerState.value?.setProperties(visibility(if (mode == "ndvi") Property.VISIBLE else Property.NONE))
                                 }.background(
                                     if (selectedMapLayer.value == mode) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
