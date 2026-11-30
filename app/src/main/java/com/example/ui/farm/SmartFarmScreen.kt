@@ -792,7 +792,7 @@ private suspend fun calculateSentinelIndexMean(
         connection.connectTimeout = 20000
         connection.readTimeout = 60000
         connection.doOutput = true
-        connection.setRequestProperty("Content-Type", "application/geo+json")
+        connection.setRequestProperty("Content-Type", "application/json")
         connection.setRequestProperty("Accept", "application/json")
         val feature = JSONObject()
             .put("type", "Feature")
