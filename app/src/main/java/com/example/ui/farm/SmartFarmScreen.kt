@@ -195,6 +195,12 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
                 }
             }
             lifecycle.addObserver(observer)
+            if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+                mapView.onStart()
+            }
+            if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                mapView.onResume()
+            }
             onDispose {
                 lifecycle.removeObserver(observer)
                 if (lifecycle.currentState != Lifecycle.State.DESTROYED) {
@@ -273,6 +279,8 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
                                             circleStrokeWidth(2f)
                                         )
                                     )
+                                    // Reapply saved/imported points after the asynchronous style is ready.
+                                    updateFarmBoundary(map, boundaryPoints.toList())
                                     map.cameraPosition = CameraPosition.Builder()
                                         .target(LatLng(28.0, 2.6))
                                         .zoom(4.2)
