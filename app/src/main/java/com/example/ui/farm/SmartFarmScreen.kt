@@ -454,7 +454,13 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
                                     }
                                     ndviStatus.value = "جارٍ حساب متوسط NDVI داخل حدود المزرعة..."
                                     try {
-                                        ndviMean.value = calculateSentinelNdviMean(boundaryPoints.toList(), result.sceneId)
+                                        ndviMean.value = calculateSentinelIndexMean(
+                                            boundaryPoints.toList(),
+                                            result.sceneId,
+                                            "B04",
+                                            "B08",
+                                            "%28B08-B04%29%2F%28B08%2BB04%29"
+                                        )
                                         ndviStatus.value = "اكتمل حساب مؤشر الغطاء النباتي."
                                     } catch (analysisError: Exception) {
                                         ndviStatus.value = analysisError.message ?: "تعذر حساب متوسط NDVI."
@@ -633,7 +639,8 @@ private data class SentinelSceneMetadata(
     val cloudCover: Double?,
     val platform: String,
     val rgbTileUrl: String,
-    val ndviTileUrl: String
+    val ndviTileUrl: String,
+    val ndmiTileUrl: String
 )
 
 private fun buildFarmPolygon(points: List<LatLng>): JSONObject {
@@ -690,13 +697,15 @@ private suspend fun searchLatestSentinelScene(points: List<LatLng>): SentinelSce
             val base = "https://planetarycomputer.microsoft.com/api/data/v1/item/tiles/WebMercatorQuad/{z}/{x}/{y}@1x?collection=sentinel-2-l2a&item=" + encodedItem
             val rgbUrl = base + "&assets=visual&asset_bidx=visual%7C1%2C2%2C3&nodata=0&format=png"
             val ndviUrl = base + "&assets=B04&assets=B08&expression=%28B08-B04%29%2F%28B08%2BB04%29&asset_as_band=true&rescale=-1%2C1&colormap_name=rdylgn&nodata=0&format=png"
+            val ndmiUrl = base + "&assets=B8A&assets=B11&expression=%28B8A-B11%29%2F%28B8A%2BB11%29&asset_as_band=true&rescale=-1%2C1&colormap_name=rdbu&nodata=0&format=png"
             SentinelSceneMetadata(
                 sceneId = itemId,
                 acquiredAt = date.take(10),
                 cloudCover = cloud,
                 platform = properties.optString("platform", "Sentinel-2"),
                 rgbTileUrl = rgbUrl,
-                ndviTileUrl = ndviUrl
+                ndviTileUrl = ndviUrl,
+                ndmiTileUrl = ndmiUrl
             )
         }
         if (scenes.isEmpty()) throw IllegalStateException("لم تتضمن نتائج الأرشيف مشاهد قابلة للعرض.")
@@ -716,33 +725,47 @@ private fun updateSentinelMapLayers(
     map: MapLibreMap?,
     scene: SentinelSceneMetadata,
     selectedMode: String
-): Pair<RasterLayer, RasterLayer>? {
+): Triple<RasterLayer, RasterLayer, RasterLayer>? {
     val style = map?.style ?: return null
-    if (style.getLayer(FARM_SATELLITE_LAYER) != null) style.removeLayer(FARM_SATELLITE_LAYER)
-    if (style.getLayer(FARM_NDVI_LAYER) != null) style.removeLayer(FARM_NDVI_LAYER)
-    if (style.getSource(FARM_SATELLITE_SOURCE) != null) style.removeSource(FARM_SATELLITE_SOURCE)
-    if (style.getSource(FARM_NDVI_SOURCE) != null) style.removeSource(FARM_NDVI_SOURCE)
+    listOf(FARM_SATELLITE_LAYER, FARM_NDVI_LAYER, FARM_NDMI_LAYER).forEach { layerId ->
+        if (style.getLayer(layerId) != null) style.removeLayer(layerId)
+    }
+    listOf(FARM_SATELLITE_SOURCE, FARM_NDVI_SOURCE, FARM_NDMI_SOURCE).forEach { sourceId ->
+        if (style.getSource(sourceId) != null) style.removeSource(sourceId)
+    }
 
     val attribution = "Sentinel-2 © Copernicus / ESA · Microsoft Planetary Computer"
     val rgbTiles = TileSet("2.0.0", scene.rgbTileUrl).apply { this.attribution = attribution }
     val ndviTiles = TileSet("2.0.0", scene.ndviTileUrl).apply { this.attribution = attribution }
+    val ndmiTiles = TileSet("2.0.0", scene.ndmiTileUrl).apply { this.attribution = attribution }
     style.addSource(RasterSource(FARM_SATELLITE_SOURCE, rgbTiles, 256))
     style.addSource(RasterSource(FARM_NDVI_SOURCE, ndviTiles, 256))
+    style.addSource(RasterSource(FARM_NDMI_SOURCE, ndmiTiles, 256))
 
     val rgbLayer = RasterLayer(FARM_SATELLITE_LAYER, FARM_SATELLITE_SOURCE)
         .withProperties(visibility(if (selectedMode == "rgb") "visible" else "none"))
     val ndviLayer = RasterLayer(FARM_NDVI_LAYER, FARM_NDVI_SOURCE)
         .withProperties(visibility(if (selectedMode == "ndvi") "visible" else "none"))
+    val ndmiLayer = RasterLayer(FARM_NDMI_LAYER, FARM_NDMI_SOURCE)
+        .withProperties(visibility(if (selectedMode == "ndmi") "visible" else "none"))
     style.addLayerBelow(rgbLayer, "farm-boundary-fill")
     style.addLayerBelow(ndviLayer, "farm-boundary-fill")
-    return rgbLayer to ndviLayer
+    style.addLayerBelow(ndmiLayer, "farm-boundary-fill")
+    return Triple(rgbLayer, ndviLayer, ndmiLayer)
 }
 
-private suspend fun calculateSentinelNdviMean(points: List<LatLng>, itemId: String): Double = withContext(Dispatchers.IO) {
+private suspend fun calculateSentinelIndexMean(
+    points: List<LatLng>,
+    itemId: String,
+    firstAsset: String,
+    secondAsset: String,
+    encodedExpression: String
+): Double = withContext(Dispatchers.IO) {
     val encodedItem = java.net.URLEncoder.encode(itemId, "UTF-8")
     val endpoint = "https://planetarycomputer.microsoft.com/api/data/v1/item/statistics" +
         "?collection=sentinel-2-l2a&item=" + encodedItem +
-        "&assets=B04&assets=B08&expression=%28B08-B04%29%2F%28B08%2BB04%29&asset_as_band=true&max_size=1024"
+        "&assets=" + firstAsset + "&assets=" + secondAsset +
+        "&expression=" + encodedExpression + "&asset_as_band=true&max_size=1024"
     val connection = URL(endpoint).openConnection() as HttpURLConnection
     try {
         connection.requestMethod = "POST"
@@ -759,15 +782,15 @@ private suspend fun calculateSentinelNdviMean(points: List<LatLng>, itemId: Stri
         val responseCode = connection.responseCode
         val responseStream = if (responseCode in 200..299) connection.inputStream else connection.errorStream
         val response = responseStream?.bufferedReader()?.use { it.readText() }.orEmpty()
-        if (responseCode !in 200..299) throw IllegalStateException("تعذر حساب متوسط NDVI (HTTP " + responseCode + ").")
+        if (responseCode !in 200..299) throw IllegalStateException("تعذر حساب المؤشر الفضائي (HTTP " + responseCode + ").")
         val statistics = JSONObject(response).optJSONObject("properties")?.optJSONObject("statistics")
-            ?: throw IllegalStateException("لم تصل إحصاءات NDVI من خدمة الصور.")
+            ?: throw IllegalStateException("لم تصل إحصاءات المؤشر من خدمة الصور.")
         val keys = statistics.keys()
-        if (!keys.hasNext()) throw IllegalStateException("لا توجد قيم صالحة لحساب NDVI داخل حدود المزرعة.")
+        if (!keys.hasNext()) throw IllegalStateException("لا توجد قيم صالحة لحساب المؤشر داخل حدود المزرعة.")
         val bandStats = statistics.optJSONObject(keys.next())
-            ?: throw IllegalStateException("بيانات NDVI غير مكتملة.")
+            ?: throw IllegalStateException("بيانات المؤشر غير مكتملة.")
         val mean = bandStats.optDouble("mean", Double.NaN)
-        if (!mean.isFinite()) throw IllegalStateException("تعذر استخراج متوسط NDVI.")
+        if (!mean.isFinite()) throw IllegalStateException("تعذر استخراج متوسط المؤشر.")
         mean.coerceIn(-1.0, 1.0)
     } finally {
         connection.disconnect()
