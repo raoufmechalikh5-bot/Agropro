@@ -1,5 +1,6 @@
 package com.example.ui.farm
 
+import android.os.Bundle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,29 +15,101 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Eco
+import androidx.compose.material.icons.filled.Undo
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import org.maplibre.android.MapLibre
+import org.maplibre.android.camera.CameraPosition
+import org.maplibre.android.geometry.LatLng
+import org.maplibre.android.maps.MapLibreMap
+import org.maplibre.android.maps.MapView
+import org.maplibre.android.maps.Style
+import org.maplibre.android.style.layers.CircleLayer
+import org.maplibre.android.style.layers.FillLayer
+import org.maplibre.android.style.layers.LineLayer
+import org.maplibre.android.style.layers.PropertyFactory.circleColor
+import org.maplibre.android.style.layers.PropertyFactory.circleRadius
+import org.maplibre.android.style.layers.PropertyFactory.circleStrokeColor
+import org.maplibre.android.style.layers.PropertyFactory.circleStrokeWidth
+import org.maplibre.android.style.layers.PropertyFactory.fillColor
+import org.maplibre.android.style.layers.PropertyFactory.fillOpacity
+import org.maplibre.android.style.layers.PropertyFactory.lineColor
+import org.maplibre.android.style.layers.PropertyFactory.lineWidth
+import org.maplibre.android.style.sources.GeoJsonSource
+import org.maplibre.geojson.Feature
+import org.maplibre.geojson.FeatureCollection
+import org.maplibre.geojson.LineString
+import org.maplibre.geojson.Point
+import org.maplibre.geojson.Polygon
+
+private const val FARM_MAP_STYLE = "https://tiles.openfreemap.org/styles/liberty"
+private const val FARM_BOUNDARY_SOURCE = "farm-boundary-source"
 
 @Composable
 fun SmartFarmScreen() {
+    val context = LocalContext.current
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val mapViewState = remember { mutableStateOf<MapView?>(null) }
+    val mapState = remember { mutableStateOf<MapLibreMap?>(null) }
+    val boundaryPoints = remember { mutableStateListOf<LatLng>() }
+    val isDrawing = remember { mutableStateOf(true) }
+
+    DisposableEffect(lifecycle, mapViewState.value) {
+        val mapView = mapViewState.value
+        if (mapView == null) {
+            onDispose { }
+        } else {
+            val observer = LifecycleEventObserver { _, event ->
+                when (event) {
+                    Lifecycle.Event.ON_START -> mapView.onStart()
+                    Lifecycle.Event.ON_RESUME -> mapView.onResume()
+                    Lifecycle.Event.ON_PAUSE -> mapView.onPause()
+                    Lifecycle.Event.ON_STOP -> mapView.onStop()
+                    Lifecycle.Event.ON_DESTROY -> mapView.onDestroy()
+                    else -> Unit
+                }
+            }
+            lifecycle.addObserver(observer)
+            onDispose {
+                lifecycle.removeObserver(observer)
+                mapView.onDestroy()
+                mapViewState.value = null
+                mapState.value = null
+            }
+        }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
-            .padding(horizontal = 20.dp, vertical = 18.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Text(
                 text = "مزرعتي الذكية",
                 style = MaterialTheme.typography.headlineSmall,
@@ -44,130 +117,209 @@ fun SmartFarmScreen() {
                 color = MaterialTheme.colorScheme.onBackground
             )
             Text(
-                text = "راقب أرضك وافهم حالة محاصيلك من صور الأقمار الصناعية.",
+                text = "حدد أرضك على الخريطة لنبدأ إعداد ملف مزرعتك.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
 
         Card(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f, fill = false)
+                .height(350.dp),
             shape = RoundedCornerShape(24.dp),
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.primaryContainer
-            )
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
         ) {
-            Column(
-                modifier = Modifier.padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Surface(
-                        modifier = Modifier.size(48.dp),
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.82f)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Default.Eco,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(27.dp)
-                            )
+            Box(modifier = Modifier.fillMaxSize()) {
+                AndroidView(
+                    modifier = Modifier.fillMaxSize(),
+                    factory = { viewContext ->
+                        MapLibre.getInstance(viewContext)
+                        MapView(viewContext).apply {
+                            onCreate(Bundle())
+                            mapViewState.value = this
+                            getMapAsync { map ->
+                                mapState.value = map
+                                map.uiSettings.isLogoEnabled = false
+                                map.setStyle(Style.Builder().fromUri(FARM_MAP_STYLE)) { style ->
+                                    val source = GeoJsonSource(
+                                        FARM_BOUNDARY_SOURCE,
+                                        FeatureCollection.fromFeatures(emptyList())
+                                    )
+                                    style.addSource(source)
+                                    style.addLayer(
+                                        FillLayer("farm-boundary-fill", FARM_BOUNDARY_SOURCE).withProperties(
+                                            fillColor("#43A047"),
+                                            fillOpacity(0.24f)
+                                        )
+                                    )
+                                    style.addLayer(
+                                        LineLayer("farm-boundary-line", FARM_BOUNDARY_SOURCE).withProperties(
+                                            lineColor("#1B5E20"),
+                                            lineWidth(3f)
+                                        )
+                                    )
+                                    style.addLayer(
+                                        CircleLayer("farm-boundary-points", FARM_BOUNDARY_SOURCE).withProperties(
+                                            circleColor("#1B5E20"),
+                                            circleRadius(6f),
+                                            circleStrokeColor("#FFFFFF"),
+                                            circleStrokeWidth(2f)
+                                        )
+                                    )
+                                    map.cameraPosition = CameraPosition.Builder()
+                                        .target(LatLng(28.0, 2.6))
+                                        .zoom(4.2)
+                                        .build()
+                                    map.addOnMapClickListener { coordinate ->
+                                        if (isDrawing.value) {
+                                            boundaryPoints.add(coordinate)
+                                            updateFarmBoundary(map, boundaryPoints.toList())
+                                            true
+                                        } else {
+                                            false
+                                        }
+                                    }
+                                }
+                            }
                         }
-                    }
-                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text(
-                            text = "ابدأ بمزرعتك الأولى",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer
-                        )
-                        Text(
-                            text = "ستظهر هنا الأراضي التي تضيفها.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer
-                        )
-                    }
-                }
-                Text(
-                    text = "ستتمكن من تحديد حدود الأرض بالرسم على الخريطة أو تسجيل المسار عبر GPS، ثم عرض الصورة الفضائية والتحليل الزراعي في مكان واحد.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                    },
+                    update = { }
                 )
+
                 Surface(
-                    shape = RoundedCornerShape(50),
-                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f)
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(10.dp),
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
+                    shape = RoundedCornerShape(8.dp)
                 ) {
                     Text(
-                        text = "إعداد المزارع والتحليل قيد التجهيز",
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurface
+                        text = "© OpenStreetMap · © OpenMapTiles",
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
         }
 
-        Text(
-            text = "ما الذي ستجده هنا؟",
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onBackground
-        )
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(20.dp),
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+            )
+        ) {
+            Column(
+                modifier = Modifier.padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text(
+                            text = "حدود الأرض",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = when (boundaryPoints.size) {
+                                0 -> "اضغط على الخريطة لإضافة زوايا أرضك"
+                                1 -> "تم تحديد نقطة واحدة — أضف نقطتين على الأقل"
+                                2 -> "أضف نقطة أخرى لإغلاق حدود الأرض"
+                                else -> "تم تحديد ${boundaryPoints.size} نقاط"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.surface,
+                        modifier = Modifier.size(42.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Default.Eco,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+                }
 
-        FeatureRow(
-            title = "الصورة الفضائية",
-            description = "مشاهدة أرضك من الأعلى ومتابعة مظهرها عبر التواريخ المتاحة."
-        )
-        FeatureRow(
-            title = "خريطة صحة النباتات",
-            description = "عرض مؤشرات الغطاء النباتي وتحديد المناطق التي تستحق الفحص."
-        )
-        FeatureRow(
-            title = "تقرير وتوصيات ذكية",
-            description = "شرح النتائج بلغة واضحة مع اقتراح خطوات متابعة مناسبة."
-        )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Button(
+                        onClick = { isDrawing.value = !isDrawing.value },
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (isDrawing.value) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.surfaceVariant,
+                            contentColor = if (isDrawing.value) MaterialTheme.colorScheme.onPrimary
+                            else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    ) {
+                        Text(if (isDrawing.value) "الرسم مفعّل" else "متابعة الرسم")
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            if (boundaryPoints.isNotEmpty()) {
+                                boundaryPoints.removeAt(boundaryPoints.lastIndex)
+                                updateFarmBoundary(mapState.value, boundaryPoints.toList())
+                            }
+                        },
+                        enabled = boundaryPoints.isNotEmpty()
+                    ) {
+                        Icon(Icons.Default.Undo, contentDescription = "تراجع")
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            boundaryPoints.clear()
+                            updateFarmBoundary(mapState.value, emptyList())
+                            isDrawing.value = true
+                        },
+                        enabled = boundaryPoints.isNotEmpty()
+                    ) {
+                        Icon(Icons.Default.DeleteOutline, contentDescription = "مسح")
+                    }
+                }
 
-        Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "يمكنك تحريك الخريطة وتكبيرها، ثم وضع نقطة عند كل زاوية من أرضك. حفظ المزرعة وتسجيل المحيط عبر GPS سيضافان في الخطوات التالية.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+
         Text(
-            text = "ملاحظة: نتائج الأقمار الصناعية مؤشرات للمراقبة وليست تشخيصاً مؤكداً للأمراض أو الآفات.",
+            text = "الصور الفضائية والتحليل الزراعي سيظهران بعد تحديد الأرض وربط مصدر البيانات. المؤشرات الفضائية للمراقبة وليست تشخيصاً مؤكداً للأمراض أو الآفات.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
+        Spacer(modifier = Modifier.height(2.dp))
     }
 }
 
-@Composable
-private fun FeatureRow(
-    title: String,
-    description: String
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.Top,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Surface(
-            modifier = Modifier.size(10.dp),
-            shape = CircleShape,
-            color = MaterialTheme.colorScheme.primary
-        ) {}
-        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onBackground
-            )
-            Text(
-                text = description,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
+private fun updateFarmBoundary(map: MapLibreMap?, points: List<LatLng>) {
+    val source = map?.style?.getSourceAs<GeoJsonSource>(FARM_BOUNDARY_SOURCE) ?: return
+    val coordinates = points.map { Point.fromLngLat(it.longitude, it.latitude) }
+    val feature = when (coordinates.size) {
+        0 -> null
+        1 -> Feature.fromGeometry(coordinates.first())
+        2 -> Feature.fromGeometry(LineString.fromLngLats(coordinates))
+        else -> Feature.fromGeometry(Polygon.fromLngLats(listOf(coordinates + coordinates.first())))
     }
+    source.setGeoJson(
+        FeatureCollection.fromFeatures(if (feature == null) emptyList() else listOf(feature))
+    )
 }
