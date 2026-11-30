@@ -537,7 +537,7 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
                                 Text(ndviStatus.value, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             if (ndviMean.value != null || ndmiMean.value != null) {
-                                Divider(color = MaterialTheme.colorScheme.outlineVariant)
+                                Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(MaterialTheme.colorScheme.outlineVariant))
                                 Text("توصيات أولية للمزرعة", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                                 buildFarmRecommendations(ndviMean.value, ndmiMean.value, farmCropName.value).forEach { recommendation ->
                                     Row(
