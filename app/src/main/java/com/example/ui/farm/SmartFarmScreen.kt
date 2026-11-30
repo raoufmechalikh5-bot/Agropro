@@ -515,7 +515,9 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
                                         ndviMean.value = stats.mean
                                         ndviStatus.value = "اكتمل حساب مؤشر الغطاء النباتي."
                                     } catch (analysisError: Exception) {
-                                        ndviStatus.value = analysisError.message ?: "تعذر حساب متوسط NDVI."
+                                        if (sentinelRequestId.value == requestId) {
+                                            ndviStatus.value = analysisError.message ?: "تعذر حساب متوسط NDVI."
+                                        }
                                     }
                                     ndmiStatus.value = "جارٍ حساب مؤشر رطوبة الغطاء النباتي NDMI..."
                                     try {
@@ -531,7 +533,9 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
                                         ndmiMean.value = stats.mean
                                         ndmiStatus.value = "اكتمل حساب مؤشر NDMI."
                                     } catch (analysisError: Exception) {
-                                        ndmiStatus.value = analysisError.message ?: "تعذر حساب متوسط NDMI."
+                                        if (sentinelRequestId.value == requestId) {
+                                            ndmiStatus.value = analysisError.message ?: "تعذر حساب متوسط NDMI."
+                                        }
                                     }
                                     try {
                                         val previous = searchPreviousSentinelScene(boundaryPoints.toList(), result.sceneId, result.acquiredAt)
@@ -545,10 +549,12 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
                                         previousNdmiMean.value = previousNdmi
                                         comparisonStatus.value = "اكتملت مقارنة المشهدين."
                                     } catch (comparisonError: Exception) {
-                                        previousScene.value = null
-                                        previousNdviMean.value = null
-                                        previousNdmiMean.value = null
-                                        comparisonStatus.value = comparisonError.message ?: "لا تتوفر صورة سابقة صالحة للمقارنة حالياً."
+                                        if (sentinelRequestId.value == requestId) {
+                                            previousScene.value = null
+                                            previousNdviMean.value = null
+                                            previousNdmiMean.value = null
+                                            comparisonStatus.value = comparisonError.message ?: "لا تتوفر صورة سابقة صالحة للمقارنة حالياً."
+                                        }
                                     }
                                 } catch (error: Exception) {
                                     if (sentinelRequestId.value == requestId) {
