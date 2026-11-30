@@ -803,9 +803,15 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
                             OutlinedButton(onClick = {
                                 scope.launch { farmDao.deleteFarm(farm.id) }
                                 if (editingFarmId.value == farm.id) {
+                                    clearSentinelAnalysis()
                                     editingFarmId.value = null
                                     farmName.value = ""
                                     farmCropName.value = ""
+                                    boundaryPoints.clear()
+                                    updateFarmBoundary(mapState.value, emptyList())
+                                    boundarySource.value = "رسم على الخريطة"
+                                    isDrawing.value = true
+                                    importStatus.value = "تم حذف المزرعة. يمكنك تحديد مزرعة جديدة."
                                 }
                             }) { Text("حذف") }
                         }
