@@ -139,6 +139,7 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
                     ?: throw IllegalStateException("تعذر فتح الملف")
                 val imported = parseFarmBoundaryFile(content, uri.lastPathSegment.orEmpty())
                 if (imported.size < 3) throw IllegalArgumentException("الملف لا يحتوي على حدود أرض صالحة")
+                clearSentinelAnalysis()
                 boundaryPoints.clear()
                 boundaryPoints.addAll(imported)
                 updateFarmBoundary(mapState.value, imported)
@@ -154,6 +155,25 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
                 importStatus.value = error.message ?: "تعذر قراءة ملف الحدود"
             }
         }
+    }
+
+    val clearSentinelAnalysis = {
+        rgbLayerState.value?.setProperties(visibility("none"))
+        ndviLayerState.value?.setProperties(visibility("none"))
+        ndmiLayerState.value?.setProperties(visibility("none"))
+        selectedMapLayer.value = "map"
+        sentinelMetadata.value = null
+        ndviMean.value = null
+        ndmiMean.value = null
+        ndviStats.value = null
+        ndmiStats.value = null
+        previousScene.value = null
+        previousNdviMean.value = null
+        previousNdmiMean.value = null
+        ndviStatus.value = ""
+        ndmiStatus.value = ""
+        comparisonStatus.value = ""
+        sentinelStatus.value = "تم تغيير المزرعة. ابحث عن أحدث صورة فضائية لهذه الحدود."
     }
 
     DisposableEffect(lifecycle, mapViewState.value) {
@@ -699,6 +719,7 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
                 }
                 OutlinedButton(
                     onClick = {
+                        clearSentinelAnalysis()
                         editingFarmId.value = null
                         farmName.value = ""
                         farmCropName.value = ""
@@ -735,6 +756,7 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
                                 Text(farm.boundarySource, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             OutlinedButton(onClick = {
+                                clearSentinelAnalysis()
                                 val points = decodeFarmBoundary(farm.boundaryJson)
                                 boundaryPoints.clear()
                                 boundaryPoints.addAll(points)
