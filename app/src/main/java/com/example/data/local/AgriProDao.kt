@@ -93,3 +93,19 @@ interface FertilizerCalculationDao {
     @Query("DELETE FROM fertilizer_calculations")
     suspend fun clearAllCalculations()
 }
+
+
+@Dao
+interface SmartFarmDao {
+    @Query("SELECT * FROM smart_farms ORDER BY updatedAt DESC")
+    fun getAllFarms(): Flow<List<FarmEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertFarm(farm: FarmEntity): Long
+
+    @Update
+    suspend fun updateFarm(farm: FarmEntity)
+
+    @Query("DELETE FROM smart_farms WHERE id = :id")
+    suspend fun deleteFarm(id: Long)
+}
