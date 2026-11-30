@@ -95,6 +95,8 @@ private const val FARM_SATELLITE_SOURCE = "farm-satellite-source"
 private const val FARM_SATELLITE_LAYER = "farm-satellite-layer"
 private const val FARM_NDVI_SOURCE = "farm-ndvi-source"
 private const val FARM_NDVI_LAYER = "farm-ndvi-layer"
+private const val FARM_NDMI_SOURCE = "farm-ndmi-source"
+private const val FARM_NDMI_LAYER = "farm-ndmi-layer"
 
 @Composable
 fun SmartFarmScreen(farmDao: SmartFarmDao) {
@@ -107,8 +109,11 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
     val selectedMapLayer = remember { mutableStateOf("map") }
     val rgbLayerState = remember { mutableStateOf<RasterLayer?>(null) }
     val ndviLayerState = remember { mutableStateOf<RasterLayer?>(null) }
+    val ndmiLayerState = remember { mutableStateOf<RasterLayer?>(null) }
     val ndviMean = remember { mutableStateOf<Double?>(null) }
+    val ndmiMean = remember { mutableStateOf<Double?>(null) }
     val ndviStatus = remember { mutableStateOf("") }
+    val ndmiStatus = remember { mutableStateOf("") }
     val sentinelStatus = remember { mutableStateOf("ارسم حدود المزرعة ثم ابحث عن مشاهد Sentinel-2.") }
     val sentinelMetadata = remember { mutableStateOf<SentinelSceneMetadata?>(null) }
     val isSearchingSentinel = remember { mutableStateOf(false) }
@@ -263,13 +268,14 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
                     shape = RoundedCornerShape(12.dp)
                 ) {
                     Row(modifier = Modifier.padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        listOf("map" to "خريطة", "rgb" to "صورة", "ndvi" to "NDVI").forEach { (mode, label) ->
+                        listOf("map" to "خريطة", "rgb" to "صورة", "ndvi" to "NDVI", "ndmi" to "NDMI").forEach { (mode, label) ->
                             Text(
                                 label,
                                 modifier = Modifier.clickable {
                                     selectedMapLayer.value = mode
                                     rgbLayerState.value?.setProperties(visibility(if (mode == "rgb") "visible" else "none"))
                                     ndviLayerState.value?.setProperties(visibility(if (mode == "ndvi") "visible" else "none"))
+                                    ndmiLayerState.value?.setProperties(visibility(if (mode == "ndmi") "visible" else "none"))
                                 }.background(
                                     if (selectedMapLayer.value == mode) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
                                     RoundedCornerShape(8.dp)
@@ -430,7 +436,9 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
                                 isSearchingSentinel.value = true
                                 sentinelStatus.value = "جارٍ البحث في أرشيف Sentinel-2..."
                                 ndviStatus.value = ""
+                                ndmiStatus.value = ""
                                 ndviMean.value = null
+                                ndmiMean.value = null
                                 try {
                                     val result = searchLatestSentinelScene(boundaryPoints.toList())
                                     sentinelMetadata.value = result
@@ -439,6 +447,7 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
                                     if (layers != null) {
                                         rgbLayerState.value = layers.first
                                         ndviLayerState.value = layers.second
+                                        ndmiLayerState.value = layers.third
                                         sentinelStatus.value = "تم تحميل صورة Sentinel-2 الطبيعية. يمكنك التبديل إلى NDVI."
                                     } else {
                                         sentinelStatus.value = "تم العثور على المشهد، لكن الخريطة لم تكتمل بعد. أعد المحاولة بعد تحميلها."
@@ -449,6 +458,19 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
                                         ndviStatus.value = "اكتمل حساب مؤشر الغطاء النباتي."
                                     } catch (analysisError: Exception) {
                                         ndviStatus.value = analysisError.message ?: "تعذر حساب متوسط NDVI."
+                                    }
+                                    ndmiStatus.value = "جارٍ حساب مؤشر رطوبة الغطاء النباتي NDMI..."
+                                    try {
+                                        ndmiMean.value = calculateSentinelIndexMean(
+                                            boundaryPoints.toList(),
+                                            result.sceneId,
+                                            "B8A",
+                                            "B11",
+                                            "%28B8A-B11%29%2F%28B8A%2BB11%29"
+                                        )
+                                        ndmiStatus.value = "اكتمل حساب مؤشر NDMI."
+                                    } catch (analysisError: Exception) {
+                                        ndmiStatus.value = analysisError.message ?: "تعذر حساب متوسط NDMI."
                                     }
                                 } catch (error: Exception) {
                                     sentinelStatus.value = error.message ?: "تعذر جلب بيانات القمر الصناعي حالياً."
