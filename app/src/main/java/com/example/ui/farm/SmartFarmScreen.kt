@@ -522,13 +522,23 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
                                     style = MaterialTheme.typography.bodySmall
                                 )
                             }
+                            if (ndmiMean.value != null) {
+                                Text(
+                                    "متوسط NDMI لرطوبة الغطاء النباتي: " + String.format(java.util.Locale.US, "%.3f", ndmiMean.value!!),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text("دقة نطاقات NDMI: 20 متراً/بكسل · " + ndmiStatus.value, style = MaterialTheme.typography.labelSmall)
+                            } else if (ndmiStatus.value.isNotBlank()) {
+                                Text(ndmiStatus.value, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
                             if (ndviStatus.value.isNotBlank()) {
                                 Text(ndviStatus.value, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                     }
                     Text(
-                        "الصورة وطبقة NDVI مأخوذتان من المشهد نفسه. متوسط NDVI قراءة للغطاء النباتي وليس تشخيصاً للمرض أو قياساً مباشراً لرطوبة التربة؛ كما أن الغيوم قد تؤثر في دقة القراءة.",
+                        "الصورة وطبقتا NDVI وNDMI مأخوذتان من المشهد نفسه. NDVI يصف الغطاء النباتي، وNDMI مؤشر تقريبي لرطوبة الغطاء النباتي لا رطوبة التربة؛ ولا يشخّص الأمراض. قد تؤثر الغيوم ونوع المحصول ومرحلته في القراءة.",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
