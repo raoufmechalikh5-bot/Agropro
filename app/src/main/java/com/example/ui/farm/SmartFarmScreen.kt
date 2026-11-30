@@ -33,7 +33,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberCoroutineScope
+import com.example.data.local.FarmEntity
+import com.example.data.local.SmartFarmDao
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -76,8 +81,13 @@ private const val FARM_MAP_STYLE = "https://tiles.openfreemap.org/styles/liberty
 private const val FARM_BOUNDARY_SOURCE = "farm-boundary-source"
 
 @Composable
-fun SmartFarmScreen() {
+fun SmartFarmScreen(farmDao: SmartFarmDao) {
     val context = LocalContext.current
+    val savedFarms = farmDao.getAllFarms().collectAsState(initial = emptyList()).value
+    val scope = rememberCoroutineScope()
+    val farmName = remember { mutableStateOf("") }
+    val editingFarmId = remember { mutableStateOf<Long?>(null) }
+    val boundarySource = remember { mutableStateOf("رسم على الخريطة") }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val mapViewState = remember { mutableStateOf<MapView?>(null) }
     val mapState = remember { mutableStateOf<MapLibreMap?>(null) }
@@ -102,6 +112,7 @@ fun SmartFarmScreen() {
                     map.animateCamera(CameraUpdateFactory.newLatLngBounds(boundsBuilder.build(), 48))
                 }
                 isDrawing.value = false
+                boundarySource.value = "استيراد KML / GeoJSON"
                 importStatus.value = "تم استيراد ${imported.size} نقطة من الملف بنجاح"
             } catch (error: Exception) {
                 importStatus.value = error.message ?: "تعذر قراءة ملف الحدود"
@@ -207,6 +218,7 @@ fun SmartFarmScreen() {
                                     map.addOnMapClickListener { coordinate ->
                                         if (isDrawing.value) {
                                             boundaryPoints.add(coordinate)
+                                            boundarySource.value = "رسم على الخريطة"
                                             updateFarmBoundary(map, boundaryPoints.toList())
                                             true
                                         } else {
@@ -347,6 +359,94 @@ fun SmartFarmScreen() {
             }
         }
 
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(20.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+        ) {
+            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("مزارعي المحفوظة", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                OutlinedTextField(
+                    value = farmName.value,
+                    onValueChange = { farmName.value = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text("اسم المزرعة") },
+                    placeholder = { Text("مثال: مزرعة الزيتون") }
+                )
+                Button(
+                    onClick = {
+                        val name = farmName.value.trim()
+                        if (name.isNotEmpty() && boundaryPoints.size >= 3) {
+                            val encoded = JSONArray().apply {
+                                boundaryPoints.forEach { point -> put(JSONArray().put(point.latitude).put(point.longitude)) }
+                            }.toString()
+                            scope.launch {
+                                val editingId = editingFarmId.value
+                                if (editingId == null) {
+                                    farmDao.insertFarm(FarmEntity(name = name, boundaryJson = encoded, boundarySource = boundarySource.value))
+                                    importStatus.value = "تم حفظ المزرعة بنجاح"
+                                } else {
+                                    val existing = savedFarms.firstOrNull { it.id == editingId }
+                                    if (existing != null) farmDao.updateFarm(existing.copy(name = name, boundaryJson = encoded, boundarySource = boundarySource.value, updatedAt = System.currentTimeMillis()))
+                                    importStatus.value = "تم تحديث بيانات المزرعة"
+                                }
+                                farmName.value = ""
+                                editingFarmId.value = null
+                            }
+                        } else {
+                            importStatus.value = if (boundaryPoints.size < 3) "حدد ثلاث نقاط على الأقل قبل الحفظ" else "أدخل اسم المزرعة"
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = farmName.value.trim().isNotEmpty() && boundaryPoints.size >= 3
+                ) {
+                    Text(if (editingFarmId.value == null) "حفظ هذه المزرعة" else "حفظ التعديلات")
+                }
+                if (savedFarms.isEmpty()) {
+                    Text("لم تحفظ أي مزرعة بعد", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else {
+                    savedFarms.forEach { farm ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(farm.name, fontWeight = FontWeight.SemiBold)
+                                Text("${decodeFarmBoundary(farm.boundaryJson).size} نقطة · ${farm.boundarySource}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            OutlinedButton(onClick = {
+                                val points = decodeFarmBoundary(farm.boundaryJson)
+                                boundaryPoints.clear()
+                                boundaryPoints.addAll(points)
+                                boundarySource.value = farm.boundarySource
+                                updateFarmBoundary(mapState.value, points)
+                                mapState.value?.let { map ->
+                                    if (points.isNotEmpty()) {
+                                        val bounds = org.maplibre.android.geometry.LatLngBounds.Builder()
+                                        points.forEach { bounds.include(it) }
+                                        map.animateCamera(CameraUpdateFactory.newLatLngBounds(bounds.build(), 48))
+                                    }
+                                }
+                                farmName.value = farm.name
+                                editingFarmId.value = farm.id
+                                isDrawing.value = false
+                                importStatus.value = "تم فتح ${farm.name} للتعديل"
+                            }) { Text("فتح") }
+                            OutlinedButton(onClick = {
+                                scope.launch { farmDao.deleteFarm(farm.id) }
+                                if (editingFarmId.value == farm.id) {
+                                    editingFarmId.value = null
+                                    farmName.value = ""
+                                }
+                            }) { Text("حذف") }
+                        }
+                    }
+                }
+            }
+        }
+
         Text(
             text = "الصور الفضائية والتحليل الزراعي سيظهران بعد تحديد الأرض وربط مصدر البيانات. المؤشرات الفضائية للمراقبة وليست تشخيصاً مؤكداً للأمراض أو الآفات.",
             style = MaterialTheme.typography.bodySmall,
@@ -413,4 +513,16 @@ private fun updateFarmBoundary(map: MapLibreMap?, points: List<LatLng>) {
     source.setGeoJson(
         FeatureCollection.fromFeatures(if (feature == null) emptyList() else listOf(feature))
     )
+}
+
+
+private fun decodeFarmBoundary(json: String): List<LatLng> {
+    val array = JSONArray(json)
+    return (0 until array.length()).mapNotNull { index ->
+        val pair = array.optJSONArray(index) ?: return@mapNotNull null
+        if (pair.length() < 2) return@mapNotNull null
+        val latitude = pair.optDouble(0, Double.NaN)
+        val longitude = pair.optDouble(1, Double.NaN)
+        if (!latitude.isFinite() || !longitude.isFinite()) null else LatLng(latitude, longitude)
+    }
 }
