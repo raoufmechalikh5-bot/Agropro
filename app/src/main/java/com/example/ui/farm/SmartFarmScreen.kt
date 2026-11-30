@@ -106,7 +106,7 @@ fun SmartFarmScreen() {
                     gpsStatus.value = "تم تسجيل ${boundaryPoints.size} نقاط من مسارك"
                     if (boundaryPoints.size == 1) {
                         mapState.value?.animateCamera(
-                            org.maplibre.android.camera.CameraUpdateFactory.newLatLngZoom(point, 17.0)
+                            org.maplibre.android.camera.CameraUpdateFactory.newLatLngZoom(point, 17f)
                         )
                     }
                 }
