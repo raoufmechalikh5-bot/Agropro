@@ -651,6 +651,13 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
                             } else if (ndmiStatus.value.isNotBlank()) {
                                 Text(ndmiStatus.value, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
+                            if (ndviStats.value != null || ndmiStats.value != null) {
+                                Text(
+                                    "الدقة الأصلية للنطاقات 10–20 متراً حسب المؤشر؛ وقد تُخفّض خدمة الإحصاء كثافة العينة للمساحات الكبيرة (حد أقصى 1024 بكسل للبعد الأكبر).",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                             if (ndviStatus.value.isNotBlank()) {
                                 Text(ndviStatus.value, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
