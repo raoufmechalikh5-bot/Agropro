@@ -343,6 +343,14 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                        if (boundaryPoints.size >= 3) {
+                            Text(
+                                "المساحة التقريبية: " + String.format(java.util.Locale.US, "%.2f", calculateFarmAreaHectares(boundaryPoints.toList())) + " هكتار",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
                     }
                     Surface(
                         shape = CircleShape,
@@ -680,7 +688,13 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
                                 if (farm.cropName.isNotBlank()) {
                                     Text("المحصول: ${farm.cropName}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
-                                Text("${decodeFarmBoundary(farm.boundaryJson).size} نقطة · ${farm.boundarySource}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                val farmPoints = decodeFarmBoundary(farm.boundaryJson)
+                                Text(
+                                    String.format(java.util.Locale.US, "%.2f", calculateFarmAreaHectares(farmPoints)) + " هكتار · " + farmPoints.size + " نقطة",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(farm.boundarySource, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             OutlinedButton(onClick = {
                                 val points = decodeFarmBoundary(farm.boundaryJson)
@@ -717,6 +731,22 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
 
         Spacer(modifier = Modifier.height(2.dp))
     }
+}
+
+private fun calculateFarmAreaHectares(points: List<LatLng>): Double {
+    if (points.size < 3) return 0.0
+    val radiusMeters = 6378137.0
+    var sum = 0.0
+    for (index in points.indices) {
+        val current = points[index]
+        val next = points[(index + 1) % points.size]
+        val latitude1 = Math.toRadians(current.latitude)
+        val latitude2 = Math.toRadians(next.latitude)
+        val longitudeDelta = Math.toRadians(next.longitude - current.longitude)
+        sum += longitudeDelta * (2.0 + kotlin.math.sin(latitude1) + kotlin.math.sin(latitude2))
+    }
+    val areaSquareMeters = kotlin.math.abs(sum * radiusMeters * radiusMeters / 2.0)
+    return areaSquareMeters / 10000.0
 }
 
 private fun buildFarmRecommendations(ndvi: Double?, ndmi: Double?, cropName: String): List<String> {
