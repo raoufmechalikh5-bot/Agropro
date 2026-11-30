@@ -964,8 +964,7 @@ private suspend fun calculateSentinelIndexStats(
             .put("type", "Feature")
             .put("properties", JSONObject())
             .put("geometry", buildFarmPolygon(points))
-        val requestBody = JSONObject().put("geojson", feature)
-        connection.outputStream.use { it.write(requestBody.toString().toByteArray(Charsets.UTF_8)) }
+        connection.outputStream.use { it.write(feature.toString().toByteArray(Charsets.UTF_8)) }
         val responseCode = connection.responseCode
         val responseStream = if (responseCode in 200..299) connection.inputStream else connection.errorStream
         val response = responseStream?.bufferedReader()?.use { it.readText() }.orEmpty()
