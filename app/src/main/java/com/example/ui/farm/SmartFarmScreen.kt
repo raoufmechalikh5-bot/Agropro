@@ -1034,13 +1034,16 @@ private suspend fun calculateSentinelIndexStats(
         }
         val statistics = JSONObject(response).optJSONObject("properties")?.optJSONObject("statistics")
             ?: throw IllegalStateException("لم تصل إحصاءات المؤشر من خدمة الصور.")
+        val expressionKey = java.net.URLDecoder.decode(encodedExpression, "UTF-8")
+        val expressionStats = statistics.optJSONObject(expressionKey)
+        val candidates = mutableListOf<JSONObject>()
         val keys = statistics.keys()
-        var bandStats: JSONObject? = null
-        while (keys.hasNext() && bandStats == null) {
+        while (keys.hasNext()) {
             val candidate = statistics.optJSONObject(keys.next())
-            if (candidate != null && candidate.has("mean")) bandStats = candidate
+            if (candidate != null && candidate.has("mean")) candidates.add(candidate)
         }
-        val result = bandStats ?: throw IllegalStateException("لا توجد قيم إحصائية صالحة للمؤشر داخل حدود المزرعة.")
+        val result = expressionStats ?: candidates.singleOrNull()
+            ?: throw IllegalStateException("لم نتمكن من تحديد إحصاءات تعبير المؤشر بشكل مؤكد داخل حدود المزرعة.")
         val mean = result.optDouble("mean", Double.NaN)
         val min = result.optDouble("min", Double.NaN).takeIf { it.isFinite() }
         val max = result.optDouble("max", Double.NaN).takeIf { it.isFinite() }
