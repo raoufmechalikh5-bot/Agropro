@@ -611,7 +611,7 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
                             importStatus.value = if (boundaryPoints.size < 3) "حدد ثلاث نقاط على الأقل قبل الحفظ" else "أدخل اسم المزرعة"
                         }
                     },
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.weight(1f),
                     enabled = farmName.value.trim().isNotEmpty() && boundaryPoints.size >= 3
                 ) {
                     Text(if (editingFarmId.value == null) "حفظ المزرعة" else "حفظ التعديلات")
