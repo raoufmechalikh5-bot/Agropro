@@ -7,6 +7,7 @@ import com.example.data.local.AgriProDatabase
 import com.example.data.local.CustomAgrochemicalEntity
 import com.example.data.local.ExperimentEntity
 import com.example.data.local.FertilizerCalculationEntity
+import com.example.data.local.FarmEntity
 import com.example.data.local.MeasurementEntity
 import com.example.data.local.PesticideNoteEntity
 import kotlinx.coroutines.flow.first
@@ -105,6 +106,46 @@ class AgriProPersistenceTest {
         assertEquals("85 مل / 100 لتر", notes.first().customDosageNote)
         assertEquals(1, customItems.size)
         assertEquals("نيترو ماغ محلي", customItems.first().commercialName)
+    }
+
+    @Test
+    fun smartFarmsSupportMultipleParcelsAndUpdateDeleteIndependently() = runTest {
+        val dao = db.smartFarmDao()
+        val firstId = dao.insertFarm(
+            FarmEntity(
+                name = "الحقل الشمالي",
+                cropName = "القمح",
+                boundaryJson = "[[35.1,0.1],[35.2,0.1],[35.2,0.2]]",
+                boundarySource = "رسم على الخريطة",
+                createdAt = 1700000000000L,
+                updatedAt = 1700000000000L
+            )
+        )
+        val secondId = dao.insertFarm(
+            FarmEntity(
+                name = "بستان الزيتون",
+                cropName = "الزيتون",
+                boundaryJson = "[[35.3,0.3],[35.4,0.3],[35.4,0.4]]",
+                boundarySource = "استيراد KML / GeoJSON",
+                createdAt = 1700000100000L,
+                updatedAt = 1700000100000L
+            )
+        )
+
+        var farms = dao.getAllFarms().first()
+        assertEquals(2, farms.size)
+        assertEquals(secondId, farms.first().id)
+
+        val first = farms.first { it.id == firstId }
+        dao.updateFarm(first.copy(name = "الحقل الشمالي المعدل", updatedAt = 1700000200000L))
+        farms = dao.getAllFarms().first()
+        assertEquals("الحقل الشمالي المعدل", farms.first { it.id == firstId }.name)
+        assertEquals("الزيتون", farms.first { it.id == secondId }.cropName)
+
+        dao.deleteFarm(firstId)
+        farms = dao.getAllFarms().first()
+        assertEquals(1, farms.size)
+        assertEquals(secondId, farms.single().id)
     }
 
     @Test
