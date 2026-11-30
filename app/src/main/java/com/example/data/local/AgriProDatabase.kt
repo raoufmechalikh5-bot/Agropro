@@ -17,7 +17,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         FertilizerCalculationEntity::class,
         FarmEntity::class
     ],
-    version = 5,
+    version = 6,
     exportSchema = false
 )
 abstract class AgriProDatabase : RoomDatabase() {
@@ -115,6 +115,12 @@ abstract class AgriProDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE smart_farms ADD COLUMN cropName TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
         @Volatile
         private var INSTANCE: AgriProDatabase? = null
 
@@ -125,7 +131,7 @@ abstract class AgriProDatabase : RoomDatabase() {
                     AgriProDatabase::class.java,
                     "agripro_field_db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
                     .build()
                     .also { INSTANCE = it }
             }
