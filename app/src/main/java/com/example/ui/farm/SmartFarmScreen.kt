@@ -584,6 +584,10 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
                     label = { Text("المحصول المزروع (اختياري)") },
                     placeholder = { Text("مثال: زيتون، قمح، بطاطا") }
                 )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                 Button(
                     onClick = {
                         val name = farmName.value.trim()
@@ -594,16 +598,14 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
                             scope.launch {
                                 val editingId = editingFarmId.value
                                 if (editingId == null) {
-                                    farmDao.insertFarm(FarmEntity(name = name, cropName = farmCropName.value.trim(), boundaryJson = encoded, boundarySource = boundarySource.value))
-                                    importStatus.value = "تم حفظ المزرعة بنجاح"
+                                    val newId = farmDao.insertFarm(FarmEntity(name = name, cropName = farmCropName.value.trim(), boundaryJson = encoded, boundarySource = boundarySource.value))
+                                    editingFarmId.value = newId
+                                    importStatus.value = "تم حفظ المزرعة. يمكنك الآن البحث عن صورها الفضائية."
                                 } else {
                                     val existing = savedFarms.firstOrNull { it.id == editingId }
                                     if (existing != null) farmDao.updateFarm(existing.copy(name = name, cropName = farmCropName.value.trim(), boundaryJson = encoded, boundarySource = boundarySource.value, updatedAt = System.currentTimeMillis()))
                                     importStatus.value = "تم تحديث بيانات المزرعة"
                                 }
-                                farmName.value = ""
-                                farmCropName.value = ""
-                                editingFarmId.value = null
                             }
                         } else {
                             importStatus.value = if (boundaryPoints.size < 3) "حدد ثلاث نقاط على الأقل قبل الحفظ" else "أدخل اسم المزرعة"
@@ -612,7 +614,22 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
                     modifier = Modifier.fillMaxWidth(),
                     enabled = farmName.value.trim().isNotEmpty() && boundaryPoints.size >= 3
                 ) {
-                    Text(if (editingFarmId.value == null) "حفظ هذه المزرعة" else "حفظ التعديلات")
+                    Text(if (editingFarmId.value == null) "حفظ المزرعة" else "حفظ التعديلات")
+                }
+                OutlinedButton(
+                    onClick = {
+                        editingFarmId.value = null
+                        farmName.value = ""
+                        farmCropName.value = ""
+                        boundaryPoints.clear()
+                        updateFarmBoundary(mapState.value, emptyList())
+                        boundarySource.value = "رسم على الخريطة"
+                        isDrawing.value = true
+                        importStatus.value = "ابدأ تحديد مزرعة جديدة"
+                    }
+                ) {
+                    Text("مزرعة جديدة")
+                }
                 }
                 if (savedFarms.isEmpty()) {
                     Text("لم تحفظ أي مزرعة بعد", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
