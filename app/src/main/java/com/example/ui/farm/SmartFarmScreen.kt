@@ -130,6 +130,25 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
     val boundaryPoints = remember { mutableStateListOf<LatLng>() }
     val isDrawing = remember { mutableStateOf(true) }
     val importStatus = remember { mutableStateOf("ارسم الحدود على الخريطة أو استورد ملفاً جاهزاً") }
+    val clearSentinelAnalysis = {
+        rgbLayerState.value?.setProperties(visibility("none"))
+        ndviLayerState.value?.setProperties(visibility("none"))
+        ndmiLayerState.value?.setProperties(visibility("none"))
+        selectedMapLayer.value = "map"
+        sentinelMetadata.value = null
+        ndviMean.value = null
+        ndmiMean.value = null
+        ndviStats.value = null
+        ndmiStats.value = null
+        previousScene.value = null
+        previousNdviMean.value = null
+        previousNdmiMean.value = null
+        ndviStatus.value = ""
+        ndmiStatus.value = ""
+        comparisonStatus.value = ""
+        sentinelStatus.value = "تم تغيير المزرعة. ابحث عن أحدث صورة فضائية لهذه الحدود."
+    }
+
     val importLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri: Uri? ->
@@ -155,25 +174,6 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
                 importStatus.value = error.message ?: "تعذر قراءة ملف الحدود"
             }
         }
-    }
-
-    val clearSentinelAnalysis = {
-        rgbLayerState.value?.setProperties(visibility("none"))
-        ndviLayerState.value?.setProperties(visibility("none"))
-        ndmiLayerState.value?.setProperties(visibility("none"))
-        selectedMapLayer.value = "map"
-        sentinelMetadata.value = null
-        ndviMean.value = null
-        ndmiMean.value = null
-        ndviStats.value = null
-        ndmiStats.value = null
-        previousScene.value = null
-        previousNdviMean.value = null
-        previousNdmiMean.value = null
-        ndviStatus.value = ""
-        ndmiStatus.value = ""
-        comparisonStatus.value = ""
-        sentinelStatus.value = "تم تغيير المزرعة. ابحث عن أحدث صورة فضائية لهذه الحدود."
     }
 
     DisposableEffect(lifecycle, mapViewState.value) {
