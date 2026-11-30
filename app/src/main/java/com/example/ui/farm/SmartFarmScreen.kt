@@ -968,7 +968,10 @@ private suspend fun calculateSentinelIndexStats(
         val responseCode = connection.responseCode
         val responseStream = if (responseCode in 200..299) connection.inputStream else connection.errorStream
         val response = responseStream?.bufferedReader()?.use { it.readText() }.orEmpty()
-        if (responseCode !in 200..299) throw IllegalStateException("تعذر حساب المؤشر الفضائي (HTTP " + responseCode + ").")
+        if (responseCode !in 200..299) {
+            val detail = response.replace(Regex("\\s+"), " ").take(240)
+            throw IllegalStateException("تعذر حساب المؤشر الفضائي (HTTP " + responseCode + "). " + detail)
+        }
         val statistics = JSONObject(response).optJSONObject("properties")?.optJSONObject("statistics")
             ?: throw IllegalStateException("لم تصل إحصاءات المؤشر من خدمة الصور.")
         val keys = statistics.keys()
