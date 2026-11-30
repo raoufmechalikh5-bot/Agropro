@@ -550,6 +550,7 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
                                     },
                                     style = MaterialTheme.typography.bodySmall
                                 )
+                                Text("ألوان NDVI: الأحمر غطاء أقل · الأخضر غطاء أكثر", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             if (ndmiMean.value != null) {
                                 Text(
@@ -558,6 +559,7 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
                                     fontWeight = FontWeight.Bold
                                 )
                                 Text("دقة نطاقات NDMI: 20 متراً/بكسل · " + ndmiStatus.value, style = MaterialTheme.typography.labelSmall)
+                                Text("ألوان NDMI: الأحمر قيمة أقل · الأزرق قيمة أعلى", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             } else if (ndmiStatus.value.isNotBlank()) {
                                 Text(ndmiStatus.value, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
