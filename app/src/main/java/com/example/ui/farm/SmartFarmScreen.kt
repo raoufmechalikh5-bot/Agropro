@@ -1060,29 +1060,52 @@ private suspend fun calculateSentinelIndexStats(
 }
 
 private fun parseFarmBoundaryFile(content: String, fileName: String): List<LatLng> {
+    fun validateBoundary(points: List<LatLng>): List<LatLng> {
+        val cleaned = points.distinct().let { values ->
+            if (values.size > 1 && values.first() == values.last()) values.dropLast(1) else values
+        }
+        require(cleaned.size >= 3) { "يجب أن يحتوي الملف على ثلاث نقاط حدود مختلفة على الأقل." }
+        require(cleaned.all { it.latitude in -90.0..90.0 && it.longitude in -180.0..180.0 }) {
+            "توجد إحداثيات خارج النطاق الجغرافي الصحيح (خط العرض أو الطول)."
+        }
+        require(calculateFarmAreaHectares(cleaned) > 0.0001) {
+            "حدود الأرض غير صالحة أو مساحتها صغيرة جداً."
+        }
+        return cleaned
+    }
+
     val isKml = fileName.substringAfterLast('.', "").equals("kml", ignoreCase = true) ||
         content.contains("<kml", ignoreCase = true)
     if (isKml) {
-        val coordinatesBlock = Regex("<coordinates[^>]*>(.*?)</coordinates>", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
-            .find(content)?.groupValues?.get(1)
-            ?: throw IllegalArgumentException("لم نعثر على إحداثيات حدود داخل ملف KML")
-        return coordinatesBlock.trim().split(Regex("\\s+")).mapNotNull { tuple ->
+        val blocks = Regex("<coordinates[^>]*>(.*?)</coordinates>", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+            .findAll(content).map { it.groupValues[1] }.toList()
+        if (blocks.isEmpty()) throw IllegalArgumentException("لم نعثر على إحداثيات حدود داخل ملف KML")
+        require(blocks.size == 1) {
+            "يحتوي ملف KML على أكثر من حلقة إحداثيات. استورد ملفاً يحتوي على مضلع أرض واحد دون ثقوب أو أجزاء متعددة."
+        }
+        val points = blocks.single().trim().split(Regex("\\s+")).mapNotNull { tuple ->
             val values = tuple.split(',')
             if (values.size < 2) null else {
                 val longitude = values[0].toDoubleOrNull()
                 val latitude = values[1].toDoubleOrNull()
                 if (longitude == null || latitude == null) null else LatLng(latitude, longitude)
             }
-        }.distinct()
+        }
+        return validateBoundary(points)
     }
+
     val root = JSONObject(content)
     val geometry = when (root.optString("type")) {
         "FeatureCollection" -> {
             val features = root.optJSONArray("features") ?: JSONArray()
-            (0 until features.length()).asSequence()
-                .mapNotNull { features.optJSONObject(it)?.optJSONObject("geometry") }
-                .firstOrNull { it.optString("type") == "Polygon" || it.optString("type") == "MultiPolygon" }
-                ?: throw IllegalArgumentException("لم نعثر على مضلع أرض في ملف GeoJSON")
+            val polygons = (0 until features.length()).mapNotNull {
+                features.optJSONObject(it)?.optJSONObject("geometry")
+            }.filter { it.optString("type") == "Polygon" || it.optString("type") == "MultiPolygon" }
+            require(polygons.size == 1) {
+                if (polygons.isEmpty()) "لم نعثر على مضلع أرض في ملف GeoJSON"
+                else "يحتوي ملف GeoJSON على عدة مضلعات مستقلة. استورد كل أرض في ملف منفصل."
+            }
+            polygons.single()
         }
         "Feature" -> root.optJSONObject("geometry")
             ?: throw IllegalArgumentException("ملف GeoJSON لا يحتوي على هندسة")
@@ -1091,17 +1114,34 @@ private fun parseFarmBoundaryFile(content: String, fileName: String): List<LatLn
     val coordinates = geometry.optJSONArray("coordinates")
         ?: throw IllegalArgumentException("إحداثيات GeoJSON غير صالحة")
     val ring = when (geometry.optString("type")) {
-        "Polygon" -> coordinates.optJSONArray(0)
-        "MultiPolygon" -> coordinates.optJSONArray(0)?.optJSONArray(0)
+        "Polygon" -> {
+            require(coordinates.length() == 1) {
+                "هذا المضلع يحتوي على حلقات داخلية/ثقوب غير مدعومة حالياً. استورد الحد الخارجي فقط."
+            }
+            coordinates.optJSONArray(0)
+        }
+        "MultiPolygon" -> {
+            require(coordinates.length() == 1) {
+                "يحتوي ملف GeoJSON على عدة أجزاء منفصلة للأرض. استورد كل جزء في ملف مستقل."
+            }
+            val polygon = coordinates.optJSONArray(0)
+                ?: throw IllegalArgumentException("بيانات المضلع غير صالحة")
+            require(polygon.length() == 1) {
+                "هذا المضلع يحتوي على حلقات داخلية/ثقوب غير مدعومة حالياً. استورد الحد الخارجي فقط."
+            }
+            polygon.optJSONArray(0)
+        }
         else -> null
     } ?: throw IllegalArgumentException("يجب أن يحتوي الملف على Polygon أو MultiPolygon")
-    return (0 until ring.length()).mapNotNull { index ->
+
+    val points = (0 until ring.length()).mapNotNull { index ->
         val pair = ring.optJSONArray(index) ?: return@mapNotNull null
         if (pair.length() < 2) return@mapNotNull null
         val longitude = pair.optDouble(0, Double.NaN)
         val latitude = pair.optDouble(1, Double.NaN)
         if (!longitude.isFinite() || !latitude.isFinite()) null else LatLng(latitude, longitude)
-    }.distinct()
+    }
+    return validateBoundary(points)
 }
 
 private fun updateFarmBoundary(map: MapLibreMap?, points: List<LatLng>) {
