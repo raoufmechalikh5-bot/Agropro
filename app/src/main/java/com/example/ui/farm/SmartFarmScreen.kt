@@ -2,6 +2,10 @@ package com.example.ui.farm
 
 import android.net.Uri
 import android.os.Bundle
+import java.net.URL
+import java.net.HttpURLConnection
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
 import org.maplibre.android.style.sources.TileSet
 import org.maplibre.android.style.sources.RasterSource
 import org.maplibre.android.style.layers.PropertyFactory.visibility
@@ -100,6 +104,9 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
     val boundarySource = remember { mutableStateOf("رسم على الخريطة") }
     val isSatelliteView = remember { mutableStateOf(false) }
     val satelliteLayerState = remember { mutableStateOf<RasterLayer?>(null) }
+    val sentinelStatus = remember { mutableStateOf("ارسم حدود المزرعة ثم ابحث عن مشاهد Sentinel-2.") }
+    val sentinelMetadata = remember { mutableStateOf<SentinelSceneMetadata?>(null) }
+    val isSearchingSentinel = remember { mutableStateOf(false) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val mapViewState = remember { mutableStateOf<MapView?>(null) }
     val mapState = remember { mutableStateOf<MapLibreMap?>(null) }
