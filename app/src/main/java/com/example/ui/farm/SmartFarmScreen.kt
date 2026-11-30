@@ -1223,8 +1223,12 @@ private suspend fun searchPreviousSentinelScene(
             )
         }
         val acceptable = candidates.filter { (it.cloudCover ?: 100.0) <= 30.0 }
-        (acceptable.ifEmpty { candidates }).maxByOrNull { it.acquiredAt }
-            ?: throw IllegalStateException("لا توجد صورة سابقة مناسبة للمقارنة.")
+        val selectedPrevious = if (acceptable.isNotEmpty()) {
+            acceptable.maxByOrNull { it.acquiredAt }
+        } else {
+            candidates.minWithOrNull(compareBy<SentinelSceneMetadata> { it.cloudCover ?: Double.MAX_VALUE }.thenByDescending { it.acquiredAt })
+        }
+        selectedPrevious ?: throw IllegalStateException("لا توجد صورة سابقة مناسبة للمقارنة.")
     } finally {
         connection.disconnect()
     }
