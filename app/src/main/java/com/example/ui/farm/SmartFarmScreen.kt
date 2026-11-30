@@ -1,17 +1,11 @@
 package com.example.ui.farm
 
-import android.Manifest
-import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Bundle
-import android.os.Looper
-import com.google.android.gms.location.LocationCallback
-import com.google.android.gms.location.LocationRequest
-import com.google.android.gms.location.LocationResult
-import com.google.android.gms.location.LocationServices
-import com.google.android.gms.location.Priority
+import org.json.JSONArray
+import org.json.JSONObject
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.core.content.ContextCompat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -28,8 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Eco
-import androidx.compose.material.icons.filled.GpsFixed
-import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.FileOpen
 import androidx.compose.material.icons.filled.Undo
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -56,6 +49,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import org.maplibre.android.MapLibre
 import org.maplibre.android.camera.CameraPosition
+import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapView
@@ -89,40 +83,29 @@ fun SmartFarmScreen() {
     val mapState = remember { mutableStateOf<MapLibreMap?>(null) }
     val boundaryPoints = remember { mutableStateListOf<LatLng>() }
     val isDrawing = remember { mutableStateOf(true) }
-    val isGpsTracking = remember { mutableStateOf(false) }
-    val gpsStatus = remember { mutableStateOf("يمكنك تسجيل حدود الأرض بالمشي حولها") }
-    val fusedLocationClient = remember(context) {
-        LocationServices.getFusedLocationProviderClient(context)
-    }
-    val locationCallback = remember {
-        object : LocationCallback() {
-            override fun onLocationResult(result: LocationResult) {
-                val location = result.lastLocation ?: return
-                val point = LatLng(location.latitude, location.longitude)
-                val previous = boundaryPoints.lastOrNull()
-                if (previous == null || previous.distanceTo(point) >= 4.0) {
-                    boundaryPoints.add(point)
-                    updateFarmBoundary(mapState.value, boundaryPoints.toList())
-                    gpsStatus.value = "تم تسجيل ${boundaryPoints.size} نقاط من مسارك"
-                    if (boundaryPoints.size == 1) {
-                        mapState.value?.animateCamera(
-                            org.maplibre.android.camera.CameraUpdateFactory.newLatLngZoom(point, 17f)
-                        )
-                    }
+    val importStatus = remember { mutableStateOf("ارسم الحدود على الخريطة أو استورد ملفاً جاهزاً") }
+    val importLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            try {
+                val content = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                    ?: throw IllegalStateException("تعذر فتح الملف")
+                val imported = parseFarmBoundaryFile(content, uri.lastPathSegment.orEmpty())
+                if (imported.size < 3) throw IllegalArgumentException("الملف لا يحتوي على حدود أرض صالحة")
+                boundaryPoints.clear()
+                boundaryPoints.addAll(imported)
+                updateFarmBoundary(mapState.value, imported)
+                mapState.value?.let { map ->
+                    val boundsBuilder = org.maplibre.android.geometry.LatLngBounds.Builder()
+                    imported.forEach { boundsBuilder.include(it) }
+                    map.animateCamera(CameraUpdateFactory.newLatLngBounds(boundsBuilder.build(), 48))
                 }
+                isDrawing.value = false
+                importStatus.value = "تم استيراد ${imported.size} نقطة من الملف بنجاح"
+            } catch (error: Exception) {
+                importStatus.value = error.message ?: "تعذر قراءة ملف الحدود"
             }
-        }
-    }
-    val permissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestMultiplePermissions()
-    ) { permissions ->
-        val granted = permissions[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
-            permissions[Manifest.permission.ACCESS_COARSE_LOCATION] == true
-        if (granted) {
-            startFarmGpsTracking(context, fusedLocationClient, locationCallback,
-                isGpsTracking, isDrawing, gpsStatus)
-        } else {
-            gpsStatus.value = "لم يتم منح إذن الموقع. يمكنك الرسم يدوياً على الخريطة."
         }
     }
 
@@ -144,8 +127,6 @@ fun SmartFarmScreen() {
             lifecycle.addObserver(observer)
             onDispose {
                 lifecycle.removeObserver(observer)
-                fusedLocationClient.removeLocationUpdates(locationCallback)
-                isGpsTracking.value = false
                 mapView.onDestroy()
                 mapViewState.value = null
                 mapState.value = null
@@ -305,48 +286,15 @@ fun SmartFarmScreen() {
                     }
                 }
 
-                Button(
-                    onClick = {
-                        if (isGpsTracking.value) {
-                            fusedLocationClient.removeLocationUpdates(locationCallback)
-                            isGpsTracking.value = false
-                            isDrawing.value = false
-                            gpsStatus.value = "توقف التسجيل — ${boundaryPoints.size} نقاط مسجلة مؤقتاً"
-                        } else {
-                            val fineGranted = ContextCompat.checkSelfPermission(
-                                context, Manifest.permission.ACCESS_FINE_LOCATION
-                            ) == PackageManager.PERMISSION_GRANTED
-                            val coarseGranted = ContextCompat.checkSelfPermission(
-                                context, Manifest.permission.ACCESS_COARSE_LOCATION
-                            ) == PackageManager.PERMISSION_GRANTED
-                            if (fineGranted || coarseGranted) {
-                                startFarmGpsTracking(context, fusedLocationClient, locationCallback,
-                                    isGpsTracking, isDrawing, gpsStatus)
-                            } else {
-                                permissionLauncher.launch(arrayOf(
-                                    Manifest.permission.ACCESS_FINE_LOCATION,
-                                    Manifest.permission.ACCESS_COARSE_LOCATION
-                                ))
-                            }
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = if (isGpsTracking.value) MaterialTheme.colorScheme.error
-                        else MaterialTheme.colorScheme.primary
-                    )
+                OutlinedButton(
+                    onClick = { importLauncher.launch(arrayOf("application/json", "application/geo+json", "application/vnd.google-earth.kml+xml", "text/xml", "application/xml")) },
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    Icon(
-                        imageVector = if (isGpsTracking.value) Icons.Default.Stop else Icons.Default.GpsFixed,
-                        contentDescription = null
-                    )
-                    Text(
-                        if (isGpsTracking.value) "إيقاف تسجيل المسار" else "تسجيل حدود الأرض بالمشي (GPS)",
-                        modifier = Modifier.padding(start = 8.dp)
-                    )
+                    Icon(Icons.Default.FileOpen, contentDescription = null)
+                    Text("استيراد حدود الأرض (KML / GeoJSON)", modifier = Modifier.padding(start = 8.dp))
                 }
                 Text(
-                    text = gpsStatus.value,
+                    text = importStatus.value,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -357,7 +305,6 @@ fun SmartFarmScreen() {
                 ) {
                     Button(
                         onClick = { isDrawing.value = !isDrawing.value },
-                        enabled = !isGpsTracking.value,
                         modifier = Modifier.weight(1f),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = if (isDrawing.value) MaterialTheme.colorScheme.primary
@@ -381,14 +328,10 @@ fun SmartFarmScreen() {
                     }
                     OutlinedButton(
                         onClick = {
-                            if (isGpsTracking.value) {
-                                fusedLocationClient.removeLocationUpdates(locationCallback)
-                                isGpsTracking.value = false
-                            }
                             boundaryPoints.clear()
                             updateFarmBoundary(mapState.value, emptyList())
                             isDrawing.value = true
-                            gpsStatus.value = "تم مسح النقاط. يمكنك البدء من جديد."
+                            importStatus.value = "تم مسح الحدود. يمكنك البدء من جديد."
                         },
                         enabled = boundaryPoints.isNotEmpty()
                     ) {
@@ -397,7 +340,7 @@ fun SmartFarmScreen() {
                 }
 
                 Text(
-                    text = "للرسم اليدوي اضغط على زوايا الأرض. ولتسجيل المحيط، اضغط زر GPS وامشِ حول حدود المزرعة ثم أوقف التسجيل.",
+                    text = "حدد زوايا الأرض بالنقر على الخريطة، أو استورد ملف حدود جاهز بصيغة KML أو GeoJSON.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -413,36 +356,49 @@ fun SmartFarmScreen() {
     }
 }
 
-private fun startFarmGpsTracking(
-    context: android.content.Context,
-    client: com.google.android.gms.location.FusedLocationProviderClient,
-    callback: LocationCallback,
-    trackingState: androidx.compose.runtime.MutableState<Boolean>,
-    drawingState: androidx.compose.runtime.MutableState<Boolean>,
-    status: androidx.compose.runtime.MutableState<String>
-) {
-    val fineGranted = ContextCompat.checkSelfPermission(
-        context, Manifest.permission.ACCESS_FINE_LOCATION
-    ) == PackageManager.PERMISSION_GRANTED
-    val coarseGranted = ContextCompat.checkSelfPermission(
-        context, Manifest.permission.ACCESS_COARSE_LOCATION
-    ) == PackageManager.PERMISSION_GRANTED
-    if (!fineGranted && !coarseGranted) {
-        status.value = "إذن الموقع غير متاح. اسمح للتطبيق بالوصول إلى الموقع أولاً."
-        return
+private fun parseFarmBoundaryFile(content: String, fileName: String): List<LatLng> {
+    val isKml = fileName.substringAfterLast('.', "").equals("kml", ignoreCase = true) ||
+        content.contains("<kml", ignoreCase = true)
+    if (isKml) {
+        val coordinatesBlock = Regex("<coordinates[^>]*>(.*?)</coordinates>", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+            .find(content)?.groupValues?.get(1)
+            ?: throw IllegalArgumentException("لم نعثر على إحداثيات حدود داخل ملف KML")
+        return coordinatesBlock.trim().split(Regex("\\s+")).mapNotNull { tuple ->
+            val values = tuple.split(',')
+            if (values.size < 2) null else {
+                val longitude = values[0].toDoubleOrNull()
+                val latitude = values[1].toDoubleOrNull()
+                if (longitude == null || latitude == null) null else LatLng(latitude, longitude)
+            }
+        }.distinct()
     }
-    val request = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 3000L)
-        .setMinUpdateIntervalMillis(2000L)
-        .setMinUpdateDistanceMeters(3f)
-        .build()
-    try {
-        client.requestLocationUpdates(request, callback, Looper.getMainLooper())
-        trackingState.value = true
-        drawingState.value = false
-        status.value = "التسجيل جارٍ — امشِ ببطء حول حدود أرضك"
-    } catch (_: SecurityException) {
-        status.value = "تعذر الوصول إلى الموقع. تحقق من أذونات GPS."
+    val root = JSONObject(content)
+    val geometry = when (root.optString("type")) {
+        "FeatureCollection" -> {
+            val features = root.optJSONArray("features") ?: JSONArray()
+            (0 until features.length()).asSequence()
+                .mapNotNull { features.optJSONObject(it)?.optJSONObject("geometry") }
+                .firstOrNull { it.optString("type") == "Polygon" || it.optString("type") == "MultiPolygon" }
+                ?: throw IllegalArgumentException("لم نعثر على مضلع أرض في ملف GeoJSON")
+        }
+        "Feature" -> root.optJSONObject("geometry")
+            ?: throw IllegalArgumentException("ملف GeoJSON لا يحتوي على هندسة")
+        else -> root
     }
+    val coordinates = geometry.optJSONArray("coordinates")
+        ?: throw IllegalArgumentException("إحداثيات GeoJSON غير صالحة")
+    val ring = when (geometry.optString("type")) {
+        "Polygon" -> coordinates.optJSONArray(0)
+        "MultiPolygon" -> coordinates.optJSONArray(0)?.optJSONArray(0)
+        else -> null
+    } ?: throw IllegalArgumentException("يجب أن يحتوي الملف على Polygon أو MultiPolygon")
+    return (0 until ring.length()).mapNotNull { index ->
+        val pair = ring.optJSONArray(index) ?: return@mapNotNull null
+        if (pair.length() < 2) return@mapNotNull null
+        val longitude = pair.optDouble(0, Double.NaN)
+        val latitude = pair.optDouble(1, Double.NaN)
+        if (!longitude.isFinite() || !latitude.isFinite()) null else LatLng(latitude, longitude)
+    }.distinct()
 }
 
 private fun updateFarmBoundary(map: MapLibreMap?, points: List<LatLng>) {
