@@ -584,6 +584,75 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
     }
 }
 
+private data class SentinelSceneMetadata(
+    val sceneId: String,
+    val acquiredAt: String,
+    val cloudCover: Double?,
+    val platform: String
+)
+
+private suspend fun searchLatestSentinelScene(points: List<LatLng>): SentinelSceneMetadata = withContext(Dispatchers.IO) {
+    require(points.size >= 3) { "حدود المزرعة غير مكتملة." }
+    val ring = JSONArray()
+    points.forEach { ring.put(JSONArray().put(it.longitude).put(it.latitude)) }
+    val first = points.first()
+    val last = points.last()
+    if (first.latitude != last.latitude || first.longitude != last.longitude) {
+        ring.put(JSONArray().put(first.longitude).put(first.latitude))
+    }
+    val polygon = JSONObject()
+        .put("type", "Polygon")
+        .put("coordinates", JSONArray().put(ring))
+    val dateFormatter = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", java.util.Locale.US).apply {
+        timeZone = java.util.TimeZone.getTimeZone("UTC")
+    }
+    val now = System.currentTimeMillis()
+    val start = now - 180L * 24L * 60L * 60L * 1000L
+    val requestBody = JSONObject()
+        .put("collections", JSONArray().put("sentinel-2-l2a"))
+        .put("intersects", polygon)
+        .put("datetime", dateFormatter.format(start) + "/" + dateFormatter.format(now))
+        .put("limit", 100)
+    val connection = URL("https://stac.dataspace.copernicus.eu/v1/search").openConnection() as HttpURLConnection
+    try {
+        connection.requestMethod = "POST"
+        connection.connectTimeout = 20000
+        connection.readTimeout = 30000
+        connection.doOutput = true
+        connection.setRequestProperty("Content-Type", "application/json")
+        connection.setRequestProperty("Accept", "application/geo+json, application/json")
+        connection.outputStream.use { it.write(requestBody.toString().toByteArray(Charsets.UTF_8)) }
+        val responseCode = connection.responseCode
+        val responseStream = if (responseCode in 200..299) connection.inputStream else connection.errorStream
+        val response = responseStream?.bufferedReader()?.use { it.readText() }.orEmpty()
+        if (responseCode !in 200..299) throw IllegalStateException("تعذر الاتصال بفهرس Copernicus (HTTP " + responseCode + ").")
+        val features = JSONObject(response).optJSONArray("features") ?: JSONArray()
+        if (features.length() == 0) throw IllegalStateException("لم نعثر على صور Sentinel-2 لهذه المنطقة خلال آخر 180 يوماً.")
+        val scenes = (0 until features.length()).mapNotNull { index ->
+            val feature = features.optJSONObject(index) ?: return@mapNotNull null
+            val properties = feature.optJSONObject("properties") ?: return@mapNotNull null
+            val date = properties.optString("datetime").takeIf { it.isNotBlank() && it != "null" } ?: return@mapNotNull null
+            val cloud = if (properties.has("eo:cloud_cover") && !properties.isNull("eo:cloud_cover")) properties.optDouble("eo:cloud_cover") else null
+            SentinelSceneMetadata(
+                sceneId = feature.optString("id", "Sentinel-2"),
+                acquiredAt = date.take(10),
+                cloudCover = cloud,
+                platform = properties.optString("platform", "Sentinel-2")
+            )
+        }
+        if (scenes.isEmpty()) throw IllegalStateException("بيانات المشاهد المسترجعة غير مكتملة.")
+        val clearScenes = scenes.filter { it.cloudCover != null && it.cloudCover <= 50.0 }
+        val selected = if (clearScenes.isNotEmpty()) {
+            clearScenes.maxByOrNull { it.acquiredAt }
+        } else {
+            scenes.minWithOrNull(compareBy<SentinelSceneMetadata> { it.cloudCover ?: Double.MAX_VALUE }.thenByDescending { it.acquiredAt })
+        }
+        selected ?: throw IllegalStateException("لم نتمكن من اختيار مشهد مناسب.")
+    } finally {
+        connection.disconnect()
+    }
+}
+
 private fun parseFarmBoundaryFile(content: String, fileName: String): List<LatLng> {
     val isKml = fileName.substringAfterLast('.', "").equals("kml", ignoreCase = true) ||
         content.contains("<kml", ignoreCase = true)
