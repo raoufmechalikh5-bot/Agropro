@@ -838,6 +838,39 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
     }
 }
 
+private fun hasSelfIntersectingBoundary(points: List<LatLng>): Boolean {
+    if (points.size < 4) return false
+    fun cross(a: LatLng, b: LatLng, c: LatLng): Double =
+        (b.longitude - a.longitude) * (c.latitude - a.latitude) -
+            (b.latitude - a.latitude) * (c.longitude - a.longitude)
+    fun onSegment(a: LatLng, b: LatLng, p: LatLng): Boolean =
+        p.longitude >= minOf(a.longitude, b.longitude) - 1e-10 &&
+            p.longitude <= maxOf(a.longitude, b.longitude) + 1e-10 &&
+            p.latitude >= minOf(a.latitude, b.latitude) - 1e-10 &&
+            p.latitude <= maxOf(a.latitude, b.latitude) + 1e-10
+    fun intersects(a: LatLng, b: LatLng, c: LatLng, d: LatLng): Boolean {
+        val abC = cross(a, b, c)
+        val abD = cross(a, b, d)
+        val cdA = cross(c, d, a)
+        val cdB = cross(c, d, b)
+        if (((abC > 1e-10 && abD < -1e-10) || (abC < -1e-10 && abD > 1e-10)) &&
+            ((cdA > 1e-10 && cdB < -1e-10) || (cdA < -1e-10 && cdB > 1e-10))) return true
+        return (kotlin.math.abs(abC) <= 1e-10 && onSegment(a, b, c)) ||
+            (kotlin.math.abs(abD) <= 1e-10 && onSegment(a, b, d)) ||
+            (kotlin.math.abs(cdA) <= 1e-10 && onSegment(c, d, a)) ||
+            (kotlin.math.abs(cdB) <= 1e-10 && onSegment(c, d, b))
+    }
+    for (i in points.indices) {
+        val nextI = (i + 1) % points.size
+        for (j in i + 1 until points.size) {
+            val nextJ = (j + 1) % points.size
+            if (i == j || nextI == j || nextJ == i) continue
+            if (intersects(points[i], points[nextI], points[j], points[nextJ])) return true
+        }
+    }
+    return false
+}
+
 private fun calculateFarmAreaHectares(points: List<LatLng>): Double {
     if (points.size < 3) return 0.0
     val radiusMeters = 6378137.0
@@ -902,6 +935,9 @@ private fun buildFarmPolygon(points: List<LatLng>): JSONObject {
 
 private suspend fun searchLatestSentinelScene(points: List<LatLng>): SentinelSceneMetadata = withContext(Dispatchers.IO) {
     require(points.size >= 3) { "حدود المزرعة غير مكتملة." }
+    require(!hasSelfIntersectingBoundary(points)) {
+        "حدود المزرعة تتقاطع مع نفسها. صحح ترتيب نقاط الحدود قبل التحليل."
+    }
     val dateFormatter = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", java.util.Locale.US).apply {
         timeZone = java.util.TimeZone.getTimeZone("UTC")
     }
@@ -1078,6 +1114,9 @@ private fun parseFarmBoundaryFile(content: String, fileName: String): List<LatLn
         require(cleaned.all { it.latitude in -90.0..90.0 && it.longitude in -180.0..180.0 }) {
             "توجد إحداثيات خارج النطاق الجغرافي الصحيح (خط العرض أو الطول)."
         }
+        require(!hasSelfIntersectingBoundary(cleaned)) {
+            "حدود الأرض تتقاطع مع نفسها. أعد ترتيب النقاط بحيث ترسم محيط الأرض دون تقاطع."
+        }
         require(calculateFarmAreaHectares(cleaned) > 0.0001) {
             "حدود الأرض غير صالحة أو مساحتها صغيرة جداً."
         }
@@ -1185,6 +1224,9 @@ private suspend fun searchPreviousSentinelScene(
     currentSceneId: String,
     currentDate: String
 ): SentinelSceneMetadata = withContext(Dispatchers.IO) {
+    require(points.size >= 3 && !hasSelfIntersectingBoundary(points)) {
+        "حدود المزرعة غير مكتملة أو تتقاطع مع نفسها."
+    }
     val formatter = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", java.util.Locale.US).apply {
         timeZone = java.util.TimeZone.getTimeZone("UTC")
     }
