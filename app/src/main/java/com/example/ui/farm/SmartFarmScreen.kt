@@ -431,6 +431,68 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
         ) {
             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("بيانات القمر الصناعي Sentinel-2", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text(
+                    "ابحث عن أحدث مشهد يغطي حدود الأرض، مع تاريخ الالتقاط ونسبة الغيوم.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Button(
+                    onClick = {
+                        if (boundaryPoints.size < 3) {
+                            sentinelStatus.value = "ارسم حدود المزرعة أو افتح مزرعة محفوظة أولاً."
+                        } else {
+                            scope.launch {
+                                isSearchingSentinel.value = true
+                                sentinelStatus.value = "جارٍ البحث في أرشيف Copernicus..."
+                                try {
+                                    val result = searchLatestSentinelScene(boundaryPoints.toList())
+                                    sentinelMetadata.value = result
+                                    sentinelStatus.value = "تم العثور على مشهد Sentinel-2."
+                                } catch (error: Exception) {
+                                    sentinelStatus.value = error.message ?: "تعذر جلب بيانات القمر الصناعي حالياً."
+                                } finally {
+                                    isSearchingSentinel.value = false
+                                }
+                            }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !isSearchingSentinel.value
+                ) {
+                    Text(if (isSearchingSentinel.value) "جارٍ البحث..." else "البحث عن أحدث صورة فضائية")
+                }
+                Text(sentinelStatus.value, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                sentinelMetadata.value?.let { scene ->
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f)
+                    ) {
+                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Text("آخر مشهد متاح", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                            Text("تاريخ الالتقاط: " + scene.acquiredAt, style = MaterialTheme.typography.bodyMedium)
+                            Text("نسبة الغيوم في المشهد: " + (scene.cloudCover?.let { String.format(java.util.Locale.US, "%.1f%%", it) } ?: "غير متاحة"), style = MaterialTheme.typography.bodyMedium)
+                            Text("القمر: " + scene.platform, style = MaterialTheme.typography.bodyMedium)
+                            Text("معرّف المشهد: " + scene.sceneId, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("دقة النطاقات المرئية وNIR الأساسية: 10 أمتار/بكسل", style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                    Text(
+                        "نسبة الغيوم تخص المشهد كله وقد تختلف داخل المزرعة. هذه بيانات فهرسة وليست حساباً لمؤشر NDVI أو تشخيصاً مرضياً.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(20.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+        ) {
+            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("مزارعي المحفوظة", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 OutlinedTextField(
                     value = farmName.value,
