@@ -195,12 +195,6 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
                 }
             }
             lifecycle.addObserver(observer)
-            if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
-                mapView.onStart()
-            }
-            if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
-                mapView.onResume()
-            }
             onDispose {
                 lifecycle.removeObserver(observer)
                 if (lifecycle.currentState != Lifecycle.State.DESTROYED) {
