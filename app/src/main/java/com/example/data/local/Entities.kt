@@ -101,3 +101,14 @@ data class FertilizerCalculationEntity(
     val plotLabel: String = "",
     val savedAt: Long = System.currentTimeMillis()
 )
+
+
+@Entity(tableName = "smart_farms")
+data class FarmEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val boundaryJson: String,
+    val boundarySource: String,
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis()
+)
