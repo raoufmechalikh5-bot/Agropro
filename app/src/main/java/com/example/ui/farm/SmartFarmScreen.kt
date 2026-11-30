@@ -113,6 +113,9 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
     val ndmiLayerState = remember { mutableStateOf<RasterLayer?>(null) }
     val ndviMean = remember { mutableStateOf<Double?>(null) }
     val ndmiMean = remember { mutableStateOf<Double?>(null) }
+    val previousScene = remember { mutableStateOf<SentinelSceneMetadata?>(null) }
+    val previousNdviMean = remember { mutableStateOf<Double?>(null) }
+    val previousNdmiMean = remember { mutableStateOf<Double?>(null) }
     val ndviStatus = remember { mutableStateOf("") }
     val ndmiStatus = remember { mutableStateOf("") }
     val sentinelStatus = remember { mutableStateOf("ارسم حدود المزرعة ثم ابحث عن مشاهد Sentinel-2.") }
@@ -440,6 +443,9 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
                                 ndmiStatus.value = ""
                                 ndviMean.value = null
                                 ndmiMean.value = null
+                                previousScene.value = null
+                                previousNdviMean.value = null
+                                previousNdmiMean.value = null
                                 try {
                                     val result = searchLatestSentinelScene(boundaryPoints.toList())
                                     sentinelMetadata.value = result
@@ -478,6 +484,16 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
                                         ndmiStatus.value = "اكتمل حساب مؤشر NDMI."
                                     } catch (analysisError: Exception) {
                                         ndmiStatus.value = analysisError.message ?: "تعذر حساب متوسط NDMI."
+                                    }
+                                    try {
+                                        val previous = searchPreviousSentinelScene(boundaryPoints.toList(), result.sceneId, result.acquiredAt)
+                                        previousScene.value = previous
+                                        previousNdviMean.value = calculateSentinelIndexMean(boundaryPoints.toList(), previous.sceneId, "B04", "B08", "%28B08-B04%29%2F%28B08%2BB04%29")
+                                        previousNdmiMean.value = calculateSentinelIndexMean(boundaryPoints.toList(), previous.sceneId, "B8A", "B11", "%28B8A-B11%29%2F%28B8A%2BB11%29")
+                                    } catch (_: Exception) {
+                                        previousScene.value = null
+                                        previousNdviMean.value = null
+                                        previousNdmiMean.value = null
                                     }
                                 } catch (error: Exception) {
                                     sentinelStatus.value = error.message ?: "تعذر جلب بيانات القمر الصناعي حالياً."
@@ -535,6 +551,18 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
                             }
                             if (ndviStatus.value.isNotBlank()) {
                                 Text(ndviStatus.value, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            if (previousScene.value != null && previousNdviMean.value != null && ndviMean.value != null) {
+                                Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(MaterialTheme.colorScheme.outlineVariant))
+                                Text("مقارنة مع صورة سابقة", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                Text("الصورة السابقة: " + previousScene.value!!.acquiredAt + " · غيوم " + (previousScene.value!!.cloudCover?.let { String.format(java.util.Locale.US, "%.1f%%", it) } ?: "غير متاحة"), style = MaterialTheme.typography.bodySmall)
+                                val ndviDelta = ndviMean.value!! - previousNdviMean.value!!
+                                Text("NDVI: " + String.format(java.util.Locale.US, "%.3f", previousNdviMean.value!!) + " ← " + String.format(java.util.Locale.US, "%.3f", ndviMean.value!!) + " (" + (if (ndviDelta >= 0) "+" else "") + String.format(java.util.Locale.US, "%.3f", ndviDelta) + ")", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+                                if (previousNdmiMean.value != null && ndmiMean.value != null) {
+                                    val ndmiDelta = ndmiMean.value!! - previousNdmiMean.value!!
+                                    Text("NDMI: " + String.format(java.util.Locale.US, "%.3f", previousNdmiMean.value!!) + " ← " + String.format(java.util.Locale.US, "%.3f", ndmiMean.value!!) + " (" + (if (ndmiDelta >= 0) "+" else "") + String.format(java.util.Locale.US, "%.3f", ndmiDelta) + ")", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+                                }
+                                Text("المقارنة بين متوسطَي مشهدين فقط؛ اختلاف الموسم والغيوم ومرحلة نمو المحصول قد يؤثر في التغير.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             if (ndviMean.value != null || ndmiMean.value != null) {
                                 Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(MaterialTheme.colorScheme.outlineVariant))
@@ -941,3 +969,64 @@ private fun decodeFarmBoundary(json: String): List<LatLng> {
         if (!latitude.isFinite() || !longitude.isFinite()) null else LatLng(latitude, longitude)
     }
 }
+
+private suspend fun searchPreviousSentinelScene(
+    points: List<LatLng>,
+    currentSceneId: String,
+    currentDate: String
+): SentinelSceneMetadata = withContext(Dispatchers.IO) {
+    val formatter = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", java.util.Locale.US).apply {
+        timeZone = java.util.TimeZone.getTimeZone("UTC")
+    }
+    val now = System.currentTimeMillis()
+    val start = now - 365L * 24L * 60L * 60L * 1000L
+    val body = JSONObject()
+        .put("collections", JSONArray().put("sentinel-2-l2a"))
+        .put("intersects", buildFarmPolygon(points))
+        .put("datetime", formatter.format(start) + "/" + formatter.format(now))
+        .put("query", JSONObject().put("eo:cloud_cover", JSONObject().put("lt", 80)))
+        .put("limit", 100)
+    val connection = URL("https://planetarycomputer.microsoft.com/api/stac/v1/search").openConnection() as HttpURLConnection
+    try {
+        connection.requestMethod = "POST"
+        connection.connectTimeout = 20000
+        connection.readTimeout = 45000
+        connection.doOutput = true
+        connection.setRequestProperty("Content-Type", "application/json")
+        connection.setRequestProperty("Accept", "application/geo+json, application/json")
+        connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+        val code = connection.responseCode
+        val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+        val response = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+        if (code !in 200..299) throw IllegalStateException("تعذر البحث عن صورة سابقة.")
+        val features = JSONObject(response).optJSONArray("features") ?: JSONArray()
+        val candidates = (0 until features.length()).mapNotNull { index ->
+            val feature = features.optJSONObject(index) ?: return@mapNotNull null
+            val id = feature.optString("id")
+            if (id.isBlank() || id == currentSceneId) return@mapNotNull null
+            val props = feature.optJSONObject("properties") ?: return@mapNotNull null
+            val assets = feature.optJSONObject("assets") ?: return@mapNotNull null
+            if (!assets.has("visual") || !assets.has("B04") || !assets.has("B08") || !assets.has("B8A") || !assets.has("B11")) return@mapNotNull null
+            val date = props.optString("datetime").takeIf { it.isNotBlank() && it != "null" } ?: return@mapNotNull null
+            if (date.take(10) >= currentDate) return@mapNotNull null
+            val cloud = if (props.has("eo:cloud_cover") && !props.isNull("eo:cloud_cover")) props.optDouble("eo:cloud_cover") else null
+            val encoded = java.net.URLEncoder.encode(id, "UTF-8")
+            val base = "https://planetarycomputer.microsoft.com/api/data/v1/item/tiles/WebMercatorQuad/{z}/{x}/{y}@1x?collection=sentinel-2-l2a&item=" + encoded
+            SentinelSceneMetadata(
+                sceneId = id,
+                acquiredAt = date.take(10),
+                cloudCover = cloud,
+                platform = props.optString("platform", "Sentinel-2"),
+                rgbTileUrl = base + "&assets=visual&asset_bidx=visual%7C1%2C2%2C3&nodata=0&format=png",
+                ndviTileUrl = base + "&assets=B04&assets=B08&expression=%28B08-B04%29%2F%28B08%2BB04%29&asset_as_band=true&rescale=-1%2C1&colormap_name=rdylgn&nodata=0&format=png",
+                ndmiTileUrl = base + "&assets=B8A&assets=B11&expression=%28B8A-B11%29%2F%28B8A%2BB11%29&asset_as_band=true&rescale=-1%2C1&colormap_name=rdbu&nodata=0&format=png"
+            )
+        }
+        val acceptable = candidates.filter { (it.cloudCover ?: 100.0) <= 30.0 }
+        (acceptable.ifEmpty { candidates }).maxByOrNull { it.acquiredAt }
+            ?: throw IllegalStateException("لا توجد صورة سابقة مناسبة للمقارنة.")
+    } finally {
+        connection.disconnect()
+    }
+}
+
