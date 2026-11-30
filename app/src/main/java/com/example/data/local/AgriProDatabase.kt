@@ -14,9 +14,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         DiagnosisHistoryEntity::class,
         PesticideNoteEntity::class,
         CustomAgrochemicalEntity::class,
-        FertilizerCalculationEntity::class
+        FertilizerCalculationEntity::class,
+        FarmEntity::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = false
 )
 abstract class AgriProDatabase : RoomDatabase() {
@@ -26,6 +27,7 @@ abstract class AgriProDatabase : RoomDatabase() {
     abstract fun pesticideNoteDao(): PesticideNoteDao
     abstract fun customAgrochemicalDao(): CustomAgrochemicalDao
     abstract fun fertilizerCalculationDao(): FertilizerCalculationDao
+    abstract fun smartFarmDao(): SmartFarmDao
 
     companion object {
         val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -98,6 +100,21 @@ abstract class AgriProDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS `smart_farms` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `name` TEXT NOT NULL,
+                        `boundaryJson` TEXT NOT NULL,
+                        `boundarySource` TEXT NOT NULL,
+                        `createdAt` INTEGER NOT NULL,
+                        `updatedAt` INTEGER NOT NULL
+                    )
+                """.trimIndent())
+            }
+        }
+
         @Volatile
         private var INSTANCE: AgriProDatabase? = null
 
@@ -108,7 +125,7 @@ abstract class AgriProDatabase : RoomDatabase() {
                     AgriProDatabase::class.java,
                     "agripro_field_db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                     .build()
                     .also { INSTANCE = it }
             }
