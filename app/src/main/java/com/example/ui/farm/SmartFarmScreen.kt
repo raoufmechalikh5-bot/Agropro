@@ -2,6 +2,11 @@ package com.example.ui.farm
 
 import android.net.Uri
 import android.os.Bundle
+import org.maplibre.android.style.sources.TileSet
+import org.maplibre.android.style.sources.RasterSource
+import org.maplibre.android.style.layers.PropertyFactory.visibility
+import org.maplibre.android.style.layers.RasterLayer
+import androidx.compose.foundation.clickable
 import org.json.JSONArray
 import org.json.JSONObject
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -82,6 +87,8 @@ import org.maplibre.geojson.Polygon
 
 private const val FARM_MAP_STYLE = "https://tiles.openfreemap.org/styles/liberty"
 private const val FARM_BOUNDARY_SOURCE = "farm-boundary-source"
+private const val FARM_SATELLITE_SOURCE = "farm-satellite-source"
+private const val FARM_SATELLITE_LAYER = "farm-satellite-layer"
 
 @Composable
 fun SmartFarmScreen(farmDao: SmartFarmDao) {
@@ -91,6 +98,8 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
     val farmName = remember { mutableStateOf("") }
     val editingFarmId = remember { mutableStateOf<Long?>(null) }
     val boundarySource = remember { mutableStateOf("رسم على الخريطة") }
+    val isSatelliteView = remember { mutableStateOf(false) }
+    val satelliteLayerState = remember { mutableStateOf<RasterLayer?>(null) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val mapViewState = remember { mutableStateOf<MapView?>(null) }
     val mapState = remember { mutableStateOf<MapLibreMap?>(null) }
@@ -195,6 +204,17 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
                                         FeatureCollection.fromFeatures(emptyList())
                                     )
                                     style.addSource(source)
+                                    val satelliteTiles = TileSet(
+                                        "2.0.0",
+                                        "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
+                                    ).apply {
+                                        attribution = "Source: Esri, Vantor, Earthstar Geographics, and GIS User Community"
+                                    }
+                                    style.addSource(RasterSource(FARM_SATELLITE_SOURCE, satelliteTiles, 256))
+                                    val satelliteLayer = RasterLayer(FARM_SATELLITE_LAYER, FARM_SATELLITE_SOURCE)
+                                        .withProperties(visibility(if (isSatelliteView.value) Property.VISIBLE else Property.NONE))
+                                    style.addLayer(satelliteLayer)
+                                    satelliteLayerState.value = satelliteLayer
                                     style.addLayer(
                                         FillLayer("farm-boundary-fill", FARM_BOUNDARY_SOURCE).withProperties(
                                             fillColor("#43A047"),
@@ -237,6 +257,41 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
                 )
 
                 Surface(
+                    modifier = Modifier.align(Alignment.TopEnd).padding(10.dp),
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Row(modifier = Modifier.padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "خريطة",
+                            modifier = Modifier.clickable {
+                                isSatelliteView.value = false
+                                satelliteLayerState.value?.setProperties(visibility(Property.NONE))
+                            }.background(
+                                if (!isSatelliteView.value) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
+                                RoundedCornerShape(8.dp)
+                            ).padding(horizontal = 11.dp, vertical = 8.dp),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            "فضائية",
+                            modifier = Modifier.clickable {
+                                isSatelliteView.value = true
+                                satelliteLayerState.value?.setProperties(visibility(Property.VISIBLE))
+                            }.background(
+                                if (isSatelliteView.value) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
+                                RoundedCornerShape(8.dp)
+                            ).padding(horizontal = 11.dp, vertical = 8.dp),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+
+                Surface(
                     modifier = Modifier
                         .align(Alignment.BottomStart)
                         .padding(10.dp),
@@ -244,7 +299,7 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
                     shape = RoundedCornerShape(8.dp)
                 ) {
                     Text(
-                        text = "© OpenStreetMap · © OpenMapTiles",
+                        text = if (isSatelliteView.value) "Imagery © Esri · Vantor · Earthstar" else "© OpenStreetMap · © OpenMapTiles",
                         modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
