@@ -128,6 +128,7 @@ import com.example.ui.calculator.CalculatorScreen
 import com.example.ui.calculator.CalculatorViewModel
 import com.example.ui.encyclopedia.EncyclopediaScreen
 import com.example.ui.encyclopedia.EncyclopediaViewModel
+import com.example.ui.farm.SmartFarmScreen
 import com.example.ui.fertilizer.FertilizerCalculatorScreen
 import com.example.ui.fertilizer.FertilizerCalculatorViewModel
 import com.example.ui.notebook.NotebookScreen
@@ -329,6 +330,20 @@ fun AgriProApp() {
                                         modifier = Modifier.fillMaxWidth()
                                     )
                                 }
+                                NavigationDrawerItem(
+                                    label = { Text(agroText("مزرعتي الذكية")) },
+                                    selected = currentRoute == "smart_farm",
+                                    icon = { Icon(Icons.Default.Eco, contentDescription = null) },
+                                    onClick = {
+                                        scope.launch {
+                                            drawerState.close()
+                                            navController.navigate("smart_farm") {
+                                                launchSingleTop = true
+                                            }
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxWidth()
+                                )
                                 NavigationDrawerItem(
                                     label = { Text(agroText("الطقس الزراعي")) },
                                     selected = currentRoute == "agri_weather",
@@ -623,6 +638,9 @@ fun AgriProApp() {
                             }
                             composable("agri_weather") {
                                 AgriWeatherScreen()
+                            }
+                            composable("smart_farm") {
+                                SmartFarmScreen()
                             }
                             composable(AgriDestination.FertilizerCalculator.route) {
                                 FertilizerCalculatorScreen(viewModel = fertilizerCalculatorViewModel)
