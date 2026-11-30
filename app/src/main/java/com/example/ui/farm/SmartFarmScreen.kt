@@ -113,6 +113,8 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
     val ndmiLayerState = remember { mutableStateOf<RasterLayer?>(null) }
     val ndviMean = remember { mutableStateOf<Double?>(null) }
     val ndmiMean = remember { mutableStateOf<Double?>(null) }
+    val ndviStats = remember { mutableStateOf<SentinelIndexStats?>(null) }
+    val ndmiStats = remember { mutableStateOf<SentinelIndexStats?>(null) }
     val previousScene = remember { mutableStateOf<SentinelSceneMetadata?>(null) }
     val previousNdviMean = remember { mutableStateOf<Double?>(null) }
     val previousNdmiMean = remember { mutableStateOf<Double?>(null) }
@@ -452,6 +454,8 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
                                 ndmiStatus.value = ""
                                 ndviMean.value = null
                                 ndmiMean.value = null
+                                ndviStats.value = null
+                                ndmiStats.value = null
                                 previousScene.value = null
                                 previousNdviMean.value = null
                                 previousNdmiMean.value = null
@@ -471,26 +475,30 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
                                     }
                                     ndviStatus.value = "جارٍ حساب متوسط NDVI داخل حدود المزرعة..."
                                     try {
-                                        ndviMean.value = calculateSentinelIndexMean(
+                                        val stats = calculateSentinelIndexStats(
                                             boundaryPoints.toList(),
                                             result.sceneId,
                                             "B04",
                                             "B08",
                                             "%28B08-B04%29%2F%28B08%2BB04%29"
                                         )
+                                        ndviStats.value = stats
+                                        ndviMean.value = stats.mean
                                         ndviStatus.value = "اكتمل حساب مؤشر الغطاء النباتي."
                                     } catch (analysisError: Exception) {
                                         ndviStatus.value = analysisError.message ?: "تعذر حساب متوسط NDVI."
                                     }
                                     ndmiStatus.value = "جارٍ حساب مؤشر رطوبة الغطاء النباتي NDMI..."
                                     try {
-                                        ndmiMean.value = calculateSentinelIndexMean(
+                                        val stats = calculateSentinelIndexStats(
                                             boundaryPoints.toList(),
                                             result.sceneId,
                                             "B8A",
                                             "B11",
                                             "%28B8A-B11%29%2F%28B8A%2BB11%29"
                                         )
+                                        ndmiStats.value = stats
+                                        ndmiMean.value = stats.mean
                                         ndmiStatus.value = "اكتمل حساب مؤشر NDMI."
                                     } catch (analysisError: Exception) {
                                         ndmiStatus.value = analysisError.message ?: "تعذر حساب متوسط NDMI."
@@ -498,8 +506,8 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
                                     try {
                                         val previous = searchPreviousSentinelScene(boundaryPoints.toList(), result.sceneId, result.acquiredAt)
                                         previousScene.value = previous
-                                        previousNdviMean.value = calculateSentinelIndexMean(boundaryPoints.toList(), previous.sceneId, "B04", "B08", "%28B08-B04%29%2F%28B08%2BB04%29")
-                                        previousNdmiMean.value = calculateSentinelIndexMean(boundaryPoints.toList(), previous.sceneId, "B8A", "B11", "%28B8A-B11%29%2F%28B8A%2BB11%29")
+                                        previousNdviMean.value = calculateSentinelIndexStats(boundaryPoints.toList(), previous.sceneId, "B04", "B08", "%28B08-B04%29%2F%28B08%2BB04%29").mean
+                                        previousNdmiMean.value = calculateSentinelIndexStats(boundaryPoints.toList(), previous.sceneId, "B8A", "B11", "%28B8A-B11%29%2F%28B8A%2BB11%29").mean
                                         comparisonStatus.value = "اكتملت مقارنة المشهدين."
                                     } catch (comparisonError: Exception) {
                                         previousScene.value = null
@@ -541,6 +549,18 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
                                     style = MaterialTheme.typography.bodyMedium,
                                     fontWeight = FontWeight.Bold
                                 )
+                                ndviStats.value?.let { stats ->
+                                    Text(
+                                        "النطاق داخل المزرعة: " + String.format(java.util.Locale.US, "%.3f", stats.min) +
+                                            " إلى " + String.format(java.util.Locale.US, "%.3f", stats.max) +
+                                            (stats.validPercent?.let { " · صلاحية البيانات " + String.format(java.util.Locale.US, "%.1f%%", it) } ?: ""),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    stats.standardDeviation?.let {
+                                        Text("تباين NDVI (الانحراف المعياري): " + String.format(java.util.Locale.US, "%.3f", it), style = MaterialTheme.typography.labelSmall)
+                                    }
+                                }
                                 Text(
                                     when {
                                         mean < 0.2 -> "قراءة أولية: غطاء نباتي منخفض أو مساحة مكشوفة في المشهد"
@@ -559,6 +579,18 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
                                     fontWeight = FontWeight.Bold
                                 )
                                 Text("دقة نطاقات NDMI: 20 متراً/بكسل · " + ndmiStatus.value, style = MaterialTheme.typography.labelSmall)
+                                ndmiStats.value?.let { stats ->
+                                    Text(
+                                        "النطاق داخل المزرعة: " + String.format(java.util.Locale.US, "%.3f", stats.min) +
+                                            " إلى " + String.format(java.util.Locale.US, "%.3f", stats.max) +
+                                            (stats.validPercent?.let { " · صلاحية البيانات " + String.format(java.util.Locale.US, "%.1f%%", it) } ?: ""),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    stats.standardDeviation?.let {
+                                        Text("تباين NDMI (الانحراف المعياري): " + String.format(java.util.Locale.US, "%.3f", it), style = MaterialTheme.typography.labelSmall)
+                                    }
+                                }
                                 Text("ألوان NDMI: الأحمر قيمة أقل · الأزرق قيمة أعلى", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             } else if (ndmiStatus.value.isNotBlank()) {
                                 Text(ndmiStatus.value, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -896,13 +928,21 @@ private fun updateSentinelMapLayers(
     return Triple(rgbLayer, ndviLayer, ndmiLayer)
 }
 
-private suspend fun calculateSentinelIndexMean(
+private data class SentinelIndexStats(
+    val mean: Double,
+    val min: Double,
+    val max: Double,
+    val standardDeviation: Double?,
+    val validPercent: Double?
+)
+
+private suspend fun calculateSentinelIndexStats(
     points: List<LatLng>,
     itemId: String,
     firstAsset: String,
     secondAsset: String,
     encodedExpression: String
-): Double = withContext(Dispatchers.IO) {
+): SentinelIndexStats = withContext(Dispatchers.IO) {
     val encodedItem = java.net.URLEncoder.encode(itemId, "UTF-8")
     val endpoint = "https://planetarycomputer.microsoft.com/api/data/v1/item/statistics" +
         "?collection=sentinel-2-l2a&item=" + encodedItem +
@@ -928,12 +968,27 @@ private suspend fun calculateSentinelIndexMean(
         val statistics = JSONObject(response).optJSONObject("properties")?.optJSONObject("statistics")
             ?: throw IllegalStateException("لم تصل إحصاءات المؤشر من خدمة الصور.")
         val keys = statistics.keys()
-        if (!keys.hasNext()) throw IllegalStateException("لا توجد قيم صالحة لحساب المؤشر داخل حدود المزرعة.")
-        val bandStats = statistics.optJSONObject(keys.next())
-            ?: throw IllegalStateException("بيانات المؤشر غير مكتملة.")
-        val mean = bandStats.optDouble("mean", Double.NaN)
-        if (!mean.isFinite()) throw IllegalStateException("تعذر استخراج متوسط المؤشر.")
-        mean.coerceIn(-1.0, 1.0)
+        var bandStats: JSONObject? = null
+        while (keys.hasNext() && bandStats == null) {
+            val candidate = statistics.optJSONObject(keys.next())
+            if (candidate != null && candidate.has("mean")) bandStats = candidate
+        }
+        val result = bandStats ?: throw IllegalStateException("لا توجد قيم إحصائية صالحة للمؤشر داخل حدود المزرعة.")
+        val mean = result.optDouble("mean", Double.NaN)
+        val min = result.optDouble("min", Double.NaN)
+        val max = result.optDouble("max", Double.NaN)
+        if (!mean.isFinite() || !min.isFinite() || !max.isFinite()) {
+            throw IllegalStateException("الاستجابة لا تحتوي على المتوسط والحدين الأدنى والأعلى للمؤشر.")
+        }
+        val std = result.optDouble("std", Double.NaN).takeIf { it.isFinite() }
+        val validPercent = result.optDouble("valid_percent", Double.NaN).takeIf { it.isFinite() }
+        SentinelIndexStats(
+            mean = mean.coerceIn(-1.0, 1.0),
+            min = min.coerceIn(-1.0, 1.0),
+            max = max.coerceIn(-1.0, 1.0),
+            standardDeviation = std,
+            validPercent = validPercent?.coerceIn(0.0, 100.0)
+        )
     } finally {
         connection.disconnect()
     }
