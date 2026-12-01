@@ -773,7 +773,7 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
                         }
                     },
                     modifier = Modifier.weight(1f),
-                    enabled = farmName.value.trim().isNotEmpty() && boundaryPoints.size >= 3 && !hasSelfIntersectingBoundary(boundaryPoints.toList()) && calculateFarmAreaHectares(boundaryPoints.toList()) > 0.0001
+                    enabled = farmName.value.trim().isNotEmpty() && boundaryPoints.size >= 3 && !hasSelfIntersectingBoundary(boundaryPoints.toList()) && calculateFarmAreaHectares(boundaryPoints.toList()) > 0.0001 && calculateFarmAreaHectares(boundaryPoints.toList()) > 0.0001
                 ) {
                     Text(if (editingFarmId.value == null) "حفظ المزرعة" else "حفظ التعديلات")
                 }
