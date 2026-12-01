@@ -101,7 +101,25 @@ import org.maplibre.geojson.LineString
 import org.maplibre.geojson.Point
 import org.maplibre.geojson.Polygon
 
-private const val FARM_MAP_STYLE = "https://tiles.openfreemap.org/styles/liberty"
+private const val FARM_MAP_STYLE_JSON = """{
+    "version": 8,
+    "name": "AgroPro OpenStreetMap",
+    "sources": {
+        "agropro-osm": {
+            "type": "raster",
+            "tiles": ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"],
+            "tileSize": 256,
+            "attribution": "© OpenStreetMap contributors"
+        }
+    },
+    "layers": [
+        {
+            "id": "agropro-osm-base",
+            "type": "raster",
+            "source": "agropro-osm"
+        }
+    ]
+}"""
 private const val FARM_BOUNDARY_SOURCE = "farm-boundary-source"
 private const val FARM_SATELLITE_SOURCE = "farm-satellite-source"
 private const val FARM_SATELLITE_LAYER = "farm-satellite-layer"
@@ -413,7 +431,7 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
                             getMapAsync { map ->
                                 mapState.value = map
                                 map.uiSettings.isLogoEnabled = false
-                                map.setStyle(Style.Builder().fromUri(FARM_MAP_STYLE)) { style ->
+                                map.setStyle(Style.Builder().fromJson(FARM_MAP_STYLE_JSON)) { style ->
                                     val source = GeoJsonSource(
                                         FARM_BOUNDARY_SOURCE,
                                         FeatureCollection.fromFeatures(emptyList())
@@ -506,7 +524,7 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
                     shape = RoundedCornerShape(8.dp)
                 ) {
                     Text(
-                        text = if (selectedMapLayer.value == "map") "© OpenStreetMap · © OpenMapTiles" else "Sentinel-2 · Copernicus/ESA · Microsoft Planetary Computer",
+                        text = if (selectedMapLayer.value == "map") "© OpenStreetMap contributors" else "Sentinel-2 · Copernicus/ESA · Microsoft Planetary Computer",
                         modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
