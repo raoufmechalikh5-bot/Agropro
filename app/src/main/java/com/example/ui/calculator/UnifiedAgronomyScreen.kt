@@ -29,6 +29,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -41,8 +42,14 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.data.catalog.AreaUnit
+import com.example.data.catalog.CropProfile
+import com.example.ui.fertilizer.FertilizerAreaUnit
 import com.example.ui.fertilizer.FertilizerCalculatorScreen
+import com.example.ui.fertilizer.FertilizerCrop
 import com.example.ui.fertilizer.FertilizerCalculatorViewModel
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.snapshotFlow
 
 /**
  * A single agronomy destination with two top-level modes, matching the
@@ -57,6 +64,69 @@ fun UnifiedAgronomyScreen(
     modifier: Modifier = Modifier
 ) {
     var showNpk by rememberSaveable { mutableStateOf(initialNpkMode) }
+
+    // Keep the shared farm context (crop + area) aligned across both services.
+    // Calculation engines and soil measurements remain independent.
+    LaunchedEffect(calculatorViewModel, fertilizerViewModel) {
+        var previousSoil = calculatorViewModel.uiState.value
+        var previousNpk = fertilizerViewModel.uiState.value
+
+        snapshotFlow {
+            calculatorViewModel.uiState.value to fertilizerViewModel.uiState.value
+        }.collect { (soil, npk) ->
+            val soilCropChanged = soil.selectedCrop != previousSoil.selectedCrop
+            val npkCropChanged = npk.selectedCrop.name != previousNpk.selectedCrop.name
+            val soilAreaChanged = soil.areaInput != previousSoil.areaInput ||
+                soil.areaUnit != previousSoil.areaUnit
+            val npkAreaChanged = npk.areaInput != previousNpk.areaInput ||
+                npk.areaUnit != previousNpk.areaUnit
+
+            previousSoil = soil
+            previousNpk = npk
+
+            if (soilCropChanged && !npkCropChanged) {
+                FertilizerCrop.entries.firstOrNull { it.name == soil.selectedCrop.name }
+                    ?.let(fertilizerViewModel::selectCrop)
+            } else if (npkCropChanged && !soilCropChanged) {
+                CropProfile.entries.firstOrNull { it.name == npk.selectedCrop.name }
+                    ?.let(calculatorViewModel::selectCrop)
+            }
+
+            if (soilAreaChanged && !npkAreaChanged) {
+                val value = soil.areaInput.replace(',', '.').toDoubleOrNull()
+                if (value != null && value > 0.0) {
+                    when (soil.areaUnit) {
+                        AreaUnit.HECTARE -> {
+                            fertilizerViewModel.selectAreaUnit(FertilizerAreaUnit.HECTARE)
+                            fertilizerViewModel.updateAreaInput(soil.areaInput)
+                        }
+                        AreaUnit.SQUARE_METER -> {
+                            fertilizerViewModel.selectAreaUnit(FertilizerAreaUnit.SQUARE_METER)
+                            fertilizerViewModel.updateAreaInput(soil.areaInput)
+                        }
+                    }
+                }
+            } else if (npkAreaChanged && !soilAreaChanged) {
+                val value = npk.areaInput.replace(',', '.').toDoubleOrNull()
+                if (value != null && value > 0.0) {
+                    when (npk.areaUnit) {
+                        FertilizerAreaUnit.HECTARE -> {
+                            calculatorViewModel.selectAreaUnit(AreaUnit.HECTARE)
+                            calculatorViewModel.updateAreaInput(npk.areaInput)
+                        }
+                        FertilizerAreaUnit.DUNAM -> {
+                            calculatorViewModel.selectAreaUnit(AreaUnit.HECTARE)
+                            calculatorViewModel.updateAreaInput((value * 0.1).toString())
+                        }
+                        FertilizerAreaUnit.SQUARE_METER -> {
+                            calculatorViewModel.selectAreaUnit(AreaUnit.SQUARE_METER)
+                            calculatorViewModel.updateAreaInput(npk.areaInput)
+                        }
+                    }
+                }
+            }
+        }
+    }
 
     val soilWeight by animateFloatAsState(
         targetValue = if (!showNpk) 1.65f else 0.85f,
