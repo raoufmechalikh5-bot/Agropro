@@ -124,13 +124,12 @@ import com.example.reminders.RemindersDialog
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Cloud
 import com.example.ui.calendar.AgriCalendarDialog
-import com.example.ui.calculator.CalculatorScreen
 import com.example.ui.calculator.CalculatorViewModel
 import com.example.ui.encyclopedia.EncyclopediaScreen
 import com.example.ui.encyclopedia.EncyclopediaViewModel
 import com.example.ui.farm.SmartFarmScreen
-import com.example.ui.fertilizer.FertilizerCalculatorScreen
 import com.example.ui.fertilizer.FertilizerCalculatorViewModel
+import com.example.ui.calculator.UnifiedAgronomyScreen
 import com.example.ui.notebook.NotebookScreen
 import com.example.ui.notebook.NotebookViewModel
 import com.example.ui.plantdoctor.PlantDoctorScreen
@@ -191,7 +190,6 @@ sealed class AgriDestination(
 }
 
 private val destinations = listOf(
-    AgriDestination.FertilizerCalculator,
     AgriDestination.Calculator,
     AgriDestination.PlantDoctor,
     AgriDestination.Encyclopedia,
@@ -308,10 +306,10 @@ fun AgriProApp() {
                                     val label = stringResource(dest.labelRes)
                                     NavigationDrawerItem(
                                         label = { Text(label) },
-                                        selected = currentRoute == dest.route,
+                                        selected = currentRoute == dest.route || (currentRoute == AgriDestination.FertilizerCalculator.route && dest.route == AgriDestination.Calculator.route),
                                         icon = {
                                             Icon(
-                                                imageVector = if (currentRoute == dest.route) dest.selectedIcon else dest.unselectedIcon,
+                                                imageVector = if (currentRoute == dest.route || (currentRoute == AgriDestination.FertilizerCalculator.route && dest.route == AgriDestination.Calculator.route)) dest.selectedIcon else dest.unselectedIcon,
                                                 contentDescription = null
                                             )
                                         },
@@ -531,7 +529,7 @@ fun AgriProApp() {
                                 containerColor = MaterialTheme.colorScheme.surfaceContainerLow
                             ) {
                                 destinations.forEach { dest ->
-                                    val selected = currentRoute == dest.route
+                                    val selected = currentRoute == dest.route || (currentRoute == AgriDestination.FertilizerCalculator.route && dest.route == AgriDestination.Calculator.route)
                                     val label = stringResource(dest.labelRes)
                                     NavigationRailItem(
                                         selected = selected,
@@ -654,20 +652,16 @@ fun AgriProApp() {
                                 SmartFarmScreen(farmDao = database.smartFarmDao())
                             }
                             composable(AgriDestination.FertilizerCalculator.route) {
-                                FertilizerCalculatorScreen(viewModel = fertilizerCalculatorViewModel)
+                                UnifiedAgronomyScreen(
+                                    calculatorViewModel = calculatorViewModel,
+                                    fertilizerViewModel = fertilizerCalculatorViewModel,
+                                    initialNpkMode = true
+                                )
                             }
                             composable(AgriDestination.Calculator.route) {
-                                CalculatorScreen(
-                                    viewModel = calculatorViewModel,
-                                    onOpenNpkCalculator = {
-                                        navController.navigate(AgriDestination.FertilizerCalculator.route) {
-                                            popUpTo(navController.graph.findStartDestination().id) {
-                                                saveState = true
-                                            }
-                                            launchSingleTop = true
-                                            restoreState = true
-                                        }
-                                    }
+                                UnifiedAgronomyScreen(
+                                    calculatorViewModel = calculatorViewModel,
+                                    fertilizerViewModel = fertilizerCalculatorViewModel
                                 )
                             }
                             composable(AgriDestination.Encyclopedia.route) {
@@ -762,7 +756,7 @@ private fun AgroBottomNavigationBar(
             verticalAlignment = Alignment.CenterVertically
         ) {
             destinations.forEachIndexed { index, dest ->
-                val selected = currentRoute == dest.route
+                val selected = currentRoute == dest.route || (currentRoute == AgriDestination.FertilizerCalculator.route && dest.route == AgriDestination.Calculator.route)
                 val label = stringResource(dest.labelRes)
                 val interactionSource = remember { MutableInteractionSource() }
                 val pressed by interactionSource.collectIsPressedAsState()
