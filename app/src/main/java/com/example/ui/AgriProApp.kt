@@ -521,7 +521,7 @@ fun AgriProApp() {
                             .fillMaxSize()
                             .padding(
                                 top = innerPadding.calculateTopPadding(),
-                                bottom = if (useNavigationRail) innerPadding.calculateBottomPadding() else 0.dp
+                                bottom = innerPadding.calculateBottomPadding()
                             )
                     ) {
                         if (useNavigationRail && currentRoute != "agro_live") {
