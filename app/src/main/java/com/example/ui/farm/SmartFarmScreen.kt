@@ -14,6 +14,7 @@ import org.maplibre.android.style.sources.TileSet
 import org.maplibre.android.style.sources.RasterSource
 import org.maplibre.android.style.layers.PropertyFactory.visibility
 import org.maplibre.android.style.layers.RasterLayer
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import org.json.JSONArray
 import org.json.JSONObject
@@ -109,6 +110,7 @@ private const val FARM_NDVI_LAYER = "farm-ndvi-layer"
 private const val FARM_NDMI_SOURCE = "farm-ndmi-source"
 private const val FARM_NDMI_LAYER = "farm-ndmi-layer"
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun SmartFarmScreen(farmDao: SmartFarmDao) {
     val context = LocalContext.current
