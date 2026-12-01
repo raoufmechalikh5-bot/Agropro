@@ -37,6 +37,8 @@ import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Eco
 import androidx.compose.material.icons.filled.Grass
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Science
@@ -108,6 +110,7 @@ fun FertilizerCalculatorScreen(
     val savedCalculations by viewModel.savedCalculations.collectAsStateWithLifecycle()
     val focusManager = LocalFocusManager.current
     var cropDropdownExpanded by remember { mutableStateOf(false) }
+    var historyExpanded by remember { mutableStateOf(false) }
 
     Box(
         modifier = modifier.fillMaxSize().agriAmbientBackground(AgriBackgroundStyle.FERTILIZER),
@@ -425,7 +428,10 @@ fun FertilizerCalculatorScreen(
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.padding(top = 4.dp)
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 4.dp)
+                        .clickable { historyExpanded = !historyExpanded }
                 ) {
                     Icon(
                         imageVector = Icons.Default.History,
@@ -434,12 +440,22 @@ fun FertilizerCalculatorScreen(
                     )
                     Text(
                         text = stringResource(R.string.fertilizer_calc_history_heading),
-                        style = MaterialTheme.typography.titleMedium
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        text = if (savedCalculations.isEmpty()) agroText("لا توجد حسابات") else "${savedCalculations.size}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Icon(
+                        imageVector = if (historyExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                        contentDescription = if (historyExpanded) agroText("إخفاء السجل") else agroText("عرض السجل")
                     )
                 }
             }
 
-            if (savedCalculations.isEmpty()) {
+            if (historyExpanded && savedCalculations.isEmpty()) {
                 item {
                     Surface(
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -466,7 +482,7 @@ fun FertilizerCalculatorScreen(
                         }
                     }
                 }
-            } else {
+            } else if (historyExpanded) {
                 items(savedCalculations, key = { it.id }) { record ->
                     SavedFertilizerCalculationCard(
                         record = record,
