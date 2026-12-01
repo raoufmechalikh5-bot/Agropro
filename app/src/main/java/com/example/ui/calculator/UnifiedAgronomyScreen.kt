@@ -252,8 +252,7 @@ fun UnifiedAgronomyScreen(
             } else {
                 CalculatorScreen(
                     viewModel = calculatorViewModel,
-                    modifier = Modifier.fillMaxSize(),
-                    onOpenNpkCalculator = { showNpk = true }
+                    modifier = Modifier.fillMaxSize()
                 )
             }
         }
