@@ -3,6 +3,7 @@ package com.example.ui.calculator
 import com.example.ui.agroText
 import com.example.ui.components.ExpandableSuggestions
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,10 +25,13 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Agriculture
 import androidx.compose.material.icons.filled.Calculate
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Science
 import androidx.compose.material.icons.filled.TipsAndUpdates
 import androidx.compose.material.icons.filled.WaterDrop
 import androidx.compose.material3.AssistChip
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenuItem
@@ -90,6 +94,7 @@ fun CalculatorScreen(
     val focusManager = LocalFocusManager.current
     var cropExpanded by remember { mutableStateOf(false) }
     var stageExpanded by remember { mutableStateOf(false) }
+    var soilDetailsExpanded by remember { mutableStateOf(false) }
 
     Box(
         modifier = modifier.fillMaxSize().agriAmbientBackground(AgriBackgroundStyle.CALCULATOR),
@@ -299,6 +304,9 @@ fun CalculatorScreen(
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { soilDetailsExpanded = !soilDetailsExpanded },
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
@@ -307,12 +315,25 @@ fun CalculatorScreen(
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.secondary
                             )
-                            Text(
-                                text = agroText("معطيات تحليل التربة ونظام الري"),
-                                style = MaterialTheme.typography.titleMedium
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    text = agroText("تحليل التربة والري"),
+                                    style = MaterialTheme.typography.titleMedium
+                                )
+                                Text(
+                                    text = agroText("NPK • الحموضة • الملوحة • نظام الري والمناخ"),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Icon(
+                                imageVector = if (soilDetailsExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                                contentDescription = if (soilDetailsExpanded) agroText("إخفاء التفاصيل") else agroText("عرض التفاصيل")
                             )
                         }
 
+                        AnimatedVisibility(visible = soilDetailsExpanded) {
+                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Surface(
                             color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.45f),
                             shape = MaterialTheme.shapes.small,
@@ -422,6 +443,8 @@ fun CalculatorScreen(
                                     onClick = { viewModel.selectClimate(zone) },
                                     label = { Text(zone.labelAr) }
                                 )
+                            }
+                        }
                             }
                         }
                     }
