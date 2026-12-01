@@ -96,32 +96,22 @@ fun UnifiedAgronomyScreen(
                 val value = soil.areaInput.replace(',', '.').toDoubleOrNull()
                 if (value != null && value > 0.0) {
                     when (soil.areaUnit) {
-                        AreaUnit.HECTARE -> {
-                            fertilizerViewModel.selectAreaUnit(FertilizerAreaUnit.HECTARE)
-                            fertilizerViewModel.updateAreaInput(soil.areaInput)
-                        }
-                        AreaUnit.SQUARE_METER -> {
-                            fertilizerViewModel.selectAreaUnit(FertilizerAreaUnit.SQUARE_METER)
-                            fertilizerViewModel.updateAreaInput(soil.areaInput)
-                        }
+                        AreaUnit.HECTARE ->
+                            fertilizerViewModel.setFarmArea(soil.areaInput, FertilizerAreaUnit.HECTARE)
+                        AreaUnit.SQUARE_METER ->
+                            fertilizerViewModel.setFarmArea(soil.areaInput, FertilizerAreaUnit.SQUARE_METER)
                     }
                 }
             } else if (npkAreaChanged && !soilAreaChanged) {
                 val value = npk.areaInput.replace(',', '.').toDoubleOrNull()
                 if (value != null && value > 0.0) {
                     when (npk.areaUnit) {
-                        FertilizerAreaUnit.HECTARE -> {
-                            calculatorViewModel.selectAreaUnit(AreaUnit.HECTARE)
-                            calculatorViewModel.updateAreaInput(npk.areaInput)
-                        }
-                        FertilizerAreaUnit.DUNAM -> {
-                            calculatorViewModel.selectAreaUnit(AreaUnit.HECTARE)
-                            calculatorViewModel.updateAreaInput((value * 0.1).toString())
-                        }
-                        FertilizerAreaUnit.SQUARE_METER -> {
-                            calculatorViewModel.selectAreaUnit(AreaUnit.SQUARE_METER)
-                            calculatorViewModel.updateAreaInput(npk.areaInput)
-                        }
+                        FertilizerAreaUnit.HECTARE ->
+                            calculatorViewModel.setFarmArea(npk.areaInput, AreaUnit.HECTARE)
+                        FertilizerAreaUnit.DUNAM ->
+                            calculatorViewModel.setFarmArea((value * 0.1).toString(), AreaUnit.HECTARE)
+                        FertilizerAreaUnit.SQUARE_METER ->
+                            calculatorViewModel.setFarmArea(npk.areaInput, AreaUnit.SQUARE_METER)
                     }
                 }
             }
