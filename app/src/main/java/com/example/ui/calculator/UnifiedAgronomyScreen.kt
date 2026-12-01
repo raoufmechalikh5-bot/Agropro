@@ -68,6 +68,19 @@ fun UnifiedAgronomyScreen(
     // Keep the shared farm context (crop + area) aligned across both services.
     // Calculation engines and soil measurements remain independent.
     LaunchedEffect(calculatorViewModel, fertilizerViewModel) {
+        // Initialize the NPK tab from the same saved farm context shown by soil/irrigation.
+        val startingSoil = calculatorViewModel.uiState.value
+        FertilizerCrop.entries.firstOrNull { it.name == startingSoil.selectedCrop.name }
+            ?.let(fertilizerViewModel::selectCrop)
+        val startingArea = startingSoil.areaInput.replace(',', '.').toDoubleOrNull()
+        if (startingArea != null && startingArea > 0.0) {
+            val startingUnit = when (startingSoil.areaUnit) {
+                AreaUnit.HECTARE -> FertilizerAreaUnit.HECTARE
+                AreaUnit.SQUARE_METER -> FertilizerAreaUnit.SQUARE_METER
+            }
+            fertilizerViewModel.setFarmArea(startingSoil.areaInput, startingUnit)
+        }
+
         var previousSoil = calculatorViewModel.uiState.value
         var previousNpk = fertilizerViewModel.uiState.value
 
