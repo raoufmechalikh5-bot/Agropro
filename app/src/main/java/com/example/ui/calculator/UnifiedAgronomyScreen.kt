@@ -34,6 +34,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,7 +50,6 @@ import com.example.ui.fertilizer.FertilizerCalculatorScreen
 import com.example.ui.fertilizer.FertilizerCrop
 import com.example.ui.fertilizer.FertilizerCalculatorViewModel
 import kotlinx.coroutines.flow.collect
-import kotlinx.coroutines.flow.snapshotFlow
 
 /**
  * A single agronomy destination with two top-level modes, matching the
