@@ -24,6 +24,8 @@ import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.foundation.background
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -113,6 +115,7 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
     val savedFarms = farmDao.getAllFarms().collectAsState(initial = emptyList()).value
     val scope = rememberCoroutineScope()
     val smartFarmScrollState = rememberScrollState()
+    val mapBringIntoViewRequester = remember { BringIntoViewRequester() }
     val farmName = remember { mutableStateOf("") }
     val placeQuery = remember { mutableStateOf("") }
     val mapSearchStatus = remember { mutableStateOf("") }
@@ -272,7 +275,7 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
         Button(
             onClick = {
                 scope.launch {
-                    smartFarmScrollState.animateScrollTo(0)
+                    mapBringIntoViewRequester.bringIntoView()
                 }
             },
             modifier = Modifier.fillMaxWidth(),
@@ -286,6 +289,7 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
         Card(
             modifier = Modifier
                 .fillMaxWidth()
+                .bringIntoViewRequester(mapBringIntoViewRequester)
                 .height(520.dp),
             shape = RoundedCornerShape(24.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
