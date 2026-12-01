@@ -1,30 +1,53 @@
 package com.example.ui.calculator
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.weight
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Science
+import androidx.compose.material.icons.filled.WaterDrop
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.ui.fertilizer.FertilizerCalculatorScreen
 import com.example.ui.fertilizer.FertilizerCalculatorViewModel
 
 /**
- * One entry point for the soil, irrigation and crop-nutrition tools.
- * The existing calculators remain separate workflows so their established
- * formulas, preferences and saved NPK history are preserved during integration.
+ * A single agronomy destination with two top-level modes, matching the
+ * expandable two-mode selector used by Plant Doctor.
+ * Existing calculation engines and their saved state remain intact.
  */
 @Composable
 fun UnifiedAgronomyScreen(
@@ -33,30 +56,117 @@ fun UnifiedAgronomyScreen(
     initialNpkMode: Boolean = false,
     modifier: Modifier = Modifier
 ) {
-    var showNpk by remember(initialNpkMode) { mutableStateOf(initialNpkMode) }
+    var showNpk by rememberSaveable { mutableStateOf(initialNpkMode) }
+
+    val soilWeight by animateFloatAsState(
+        targetValue = if (!showNpk) 1.65f else 0.85f,
+        animationSpec = spring(dampingRatio = 0.82f, stiffness = 420f),
+        label = "agronomy_soil_tab_width"
+    )
+    val npkWeight by animateFloatAsState(
+        targetValue = if (showNpk) 1.65f else 0.85f,
+        animationSpec = spring(dampingRatio = 0.82f, stiffness = 420f),
+        label = "agronomy_npk_tab_width"
+    )
 
     Column(modifier = modifier.fillMaxSize()) {
-        SingleChoiceSegmentedButtonRow(
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 8.dp)
-                .testTag("agronomy_module_tabs")
+                .testTag("agronomy_module_tabs"),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            SegmentedButton(
-                selected = !showNpk,
-                onClick = { showNpk = false },
-                shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
-                modifier = Modifier.testTag("agronomy_irrigation_tab")
+            Surface(
+                modifier = Modifier
+                    .weight(soilWeight)
+                    .height(70.dp)
+                    .clip(RoundedCornerShape(22.dp))
+                    .clickable { showNpk = false }
+                    .testTag("agronomy_irrigation_tab"),
+                color = if (!showNpk) MaterialTheme.colorScheme.primary
+                    else MaterialTheme.colorScheme.surfaceContainerLow,
+                shape = RoundedCornerShape(22.dp),
+                border = BorderStroke(
+                    1.dp,
+                    if (!showNpk) MaterialTheme.colorScheme.primary
+                    else MaterialTheme.colorScheme.outlineVariant
+                )
             ) {
-                Text("التربة والري")
+                Row(
+                    modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.WaterDrop,
+                        contentDescription = null,
+                        tint = if (!showNpk) MaterialTheme.colorScheme.onPrimary
+                            else MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(25.dp)
+                    )
+                    AnimatedVisibility(
+                        visible = !showNpk,
+                        enter = fadeIn(spring()) + expandHorizontally(spring()),
+                        exit = fadeOut(spring()) + shrinkHorizontally(spring())
+                    ) {
+                        Text(
+                            text = "التربة والري",
+                            modifier = Modifier.padding(start = 8.dp),
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onPrimary,
+                            style = MaterialTheme.typography.titleSmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
             }
-            SegmentedButton(
-                selected = showNpk,
-                onClick = { showNpk = true },
-                shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
-                modifier = Modifier.testTag("agronomy_npk_tab")
+
+            Surface(
+                modifier = Modifier
+                    .weight(npkWeight)
+                    .height(70.dp)
+                    .clip(RoundedCornerShape(22.dp))
+                    .clickable { showNpk = true }
+                    .testTag("agronomy_npk_tab"),
+                color = if (showNpk) MaterialTheme.colorScheme.primary
+                    else MaterialTheme.colorScheme.surfaceContainerLow,
+                shape = RoundedCornerShape(22.dp),
+                border = BorderStroke(
+                    1.dp,
+                    if (showNpk) MaterialTheme.colorScheme.primary
+                    else MaterialTheme.colorScheme.outlineVariant
+                )
             ) {
-                Text("التسميد و NPK")
+                Row(
+                    modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Science,
+                        contentDescription = null,
+                        tint = if (showNpk) MaterialTheme.colorScheme.onPrimary
+                            else MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(25.dp)
+                    )
+                    AnimatedVisibility(
+                        visible = showNpk,
+                        enter = fadeIn(spring()) + expandHorizontally(spring()),
+                        exit = fadeOut(spring()) + shrinkHorizontally(spring())
+                    ) {
+                        Text(
+                            text = "التسميد و NPK",
+                            modifier = Modifier.padding(start = 8.dp),
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onPrimary,
+                            style = MaterialTheme.typography.titleSmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
             }
         }
 
