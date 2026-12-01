@@ -736,15 +736,21 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
                                 boundaryPoints.forEach { point -> put(JSONArray().put(point.latitude).put(point.longitude)) }
                             }.toString()
                             scope.launch {
-                                val editingId = editingFarmId.value
-                                if (editingId == null) {
-                                    val newId = farmDao.insertFarm(FarmEntity(name = name, cropName = farmCropName.value.trim(), boundaryJson = encoded, boundarySource = boundarySource.value))
-                                    editingFarmId.value = newId
-                                    importStatus.value = "تم حفظ المزرعة. يمكنك الآن البحث عن صورها الفضائية."
-                                } else {
-                                    val existing = savedFarms.firstOrNull { it.id == editingId }
-                                    if (existing != null) farmDao.updateFarm(existing.copy(name = name, cropName = farmCropName.value.trim(), boundaryJson = encoded, boundarySource = boundarySource.value, updatedAt = System.currentTimeMillis()))
-                                    importStatus.value = "تم تحديث بيانات المزرعة"
+                                try {
+                                    val editingId = editingFarmId.value
+                                    if (editingId == null) {
+                                        val newId = farmDao.insertFarm(FarmEntity(name = name, cropName = farmCropName.value.trim(), boundaryJson = encoded, boundarySource = boundarySource.value))
+                                        editingFarmId.value = newId
+                                        importStatus.value = "تم حفظ المزرعة. يمكنك الآن البحث عن صورها الفضائية."
+                                    } else {
+                                        val existing = savedFarms.firstOrNull { it.id == editingId }
+                                            ?: throw IllegalStateException("لم نعثر على المزرعة المطلوب تحديثها. أعد فتحها من القائمة.")
+                                        farmDao.updateFarm(existing.copy(name = name, cropName = farmCropName.value.trim(), boundaryJson = encoded, boundarySource = boundarySource.value, updatedAt = System.currentTimeMillis()))
+                                        importStatus.value = "تم تحديث بيانات المزرعة"
+                                    }
+                                } catch (error: Exception) {
+                                    importStatus.value = error.message?.takeIf { it.isNotBlank() }
+                                        ?: "تعذر حفظ بيانات المزرعة. حاول مرة أخرى."
                                 }
                             }
                         } else {
