@@ -24,7 +24,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Agriculture
 import androidx.compose.material.icons.filled.Calculate
-import androidx.compose.material.icons.filled.Grass
 import androidx.compose.material.icons.filled.Science
 import androidx.compose.material.icons.filled.TipsAndUpdates
 import androidx.compose.material.icons.filled.WaterDrop
@@ -36,7 +35,6 @@ import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -107,32 +105,13 @@ fun CalculatorScreen(
             item {
                 AgriPageHero(
                     eyebrow = "AGROPRO • SMART FARMING",
-                    title = "إدارة الري والتسميد",
-                    subtitle = "خطط احتياجات محاصيلك بدقة",
+                    title = "إدارة التربة والري",
+                    subtitle = "حلّل بيانات التربة وقدّر احتياجات الري والتسميد",
                     icon = Icons.Default.Calculate
                 )
             }
             item {
                 WeatherContextBanner(mode = WeatherContextMode.IRRIGATION)
-            }
-
-            if (onOpenNpkCalculator != null) {
-                item {
-                    FilledTonalButton(
-                        onClick = onOpenNpkCalculator,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp)
-                            .testTag("open_fertilizer_npk_screen_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Grass,
-                            contentDescription = null
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(agroText("فتح حاسبة نسب NPK السريعة حسب المحصول والمساحة"))
-                    }
-                }
             }
 
             // Soil presets for instant Mediterranean testing
@@ -331,6 +310,19 @@ fun CalculatorScreen(
                             Text(
                                 text = agroText("معطيات تحليل التربة ونظام الري"),
                                 style = MaterialTheme.typography.titleMedium
+                            )
+                        }
+
+                        Surface(
+                            color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.45f),
+                            shape = MaterialTheme.shapes.small,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = agroText("أدخل نتائج تحليل مخبري للتربة. القيم الأولية والنماذج الجاهزة أمثلة توضيحية وليست قياسات فعلية لأرضك."),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                modifier = Modifier.padding(12.dp)
                             )
                         }
 
