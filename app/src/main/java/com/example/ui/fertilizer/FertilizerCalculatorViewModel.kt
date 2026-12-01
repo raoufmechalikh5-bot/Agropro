@@ -257,6 +257,11 @@ class FertilizerCalculatorViewModel(
         updateState { it.copy(areaInput = sanitized, lastSavedAtMillis = null) }
     }
 
+    fun setFarmArea(text: String, unit: FertilizerAreaUnit) {
+        val sanitized = text.replace(',', '.')
+        updateState { it.copy(areaInput = sanitized, areaUnit = unit, lastSavedAtMillis = null) }
+    }
+
     fun selectAreaUnit(unit: FertilizerAreaUnit) {
         updateState { it.copy(areaUnit = unit, lastSavedAtMillis = null) }
     }
