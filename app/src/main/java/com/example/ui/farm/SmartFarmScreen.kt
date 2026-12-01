@@ -20,6 +20,7 @@ import org.json.JSONObject
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material.icons.filled.MyLocation
+import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.foundation.background
 import androidx.compose.foundation.rememberScrollState
@@ -111,6 +112,7 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
     val context = LocalContext.current
     val savedFarms = farmDao.getAllFarms().collectAsState(initial = emptyList()).value
     val scope = rememberCoroutineScope()
+    val smartFarmScrollState = rememberScrollState()
     val farmName = remember { mutableStateOf("") }
     val placeQuery = remember { mutableStateOf("") }
     val mapSearchStatus = remember { mutableStateOf("") }
@@ -249,7 +251,7 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
-            .verticalScroll(rememberScrollState())
+            .verticalScroll(smartFarmScrollState)
             .padding(start = 16.dp, top = 14.dp, end = 16.dp, bottom = 36.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
@@ -267,11 +269,23 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
             )
         }
 
+        Button(
+            onClick = {
+                scope.launch {
+                    smartFarmScrollState.animateScrollTo(0)
+                }
+            },
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp)
+        ) {
+            Icon(Icons.Default.Map, contentDescription = null)
+            Spacer(modifier = Modifier.size(8.dp))
+            Text("افتح الخريطة وحدد أرضك")
+        }
 
         Card(
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(1f, fill = false)
                 .height(520.dp),
             shape = RoundedCornerShape(24.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
