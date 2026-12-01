@@ -211,6 +211,19 @@ fun FertilizerCalculatorScreen(
                                 )
                             }
                         }
+
+                        Surface(
+                            color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.45f),
+                            shape = MaterialTheme.shapes.small,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = agroText("هذه تقديرات إرشادية مبنية على احتياجات مرجعية للمحصول والمرحلة، وليست بديلاً عن تحليل التربة أو توصية مهندس زراعي محلي."),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                modifier = Modifier.padding(12.dp)
+                            )
+                        }
                     }
                 }
             }
