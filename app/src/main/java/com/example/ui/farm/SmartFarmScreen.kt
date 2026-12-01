@@ -1,5 +1,9 @@
 package com.example.ui.farm
 
+import android.Manifest
+import android.content.Context
+import android.location.Geocoder
+import android.location.LocationManager
 import android.net.Uri
 import android.os.Bundle
 import java.net.URL
@@ -15,6 +19,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material.icons.filled.MyLocation
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.foundation.background
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -40,6 +46,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -51,6 +58,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import com.example.data.local.FarmEntity
 import com.example.data.local.SmartFarmDao
 import kotlinx.coroutines.launch
+import java.util.Locale
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -104,6 +112,8 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
     val savedFarms = farmDao.getAllFarms().collectAsState(initial = emptyList()).value
     val scope = rememberCoroutineScope()
     val farmName = remember { mutableStateOf("") }
+    val placeQuery = remember { mutableStateOf("") }
+    val mapSearchStatus = remember { mutableStateOf("") }
     val farmCropName = remember { mutableStateOf("") }
     val editingFarmId = remember { mutableStateOf<Long?>(null) }
     val boundarySource = remember { mutableStateOf("رسم على الخريطة") }
@@ -150,6 +160,35 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
         ndmiStatus.value = ""
         comparisonStatus.value = ""
         sentinelStatus.value = "تم تغيير المزرعة. ابحث عن أحدث صورة فضائية لهذه الحدود."
+    }
+
+    val locationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { permissions ->
+        if (permissions[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+            permissions[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+        ) {
+            try {
+                val manager = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
+                val location = manager.getProviders(true)
+                    .mapNotNull { provider -> runCatching { manager.getLastKnownLocation(provider) }.getOrNull() }
+                    .maxByOrNull { it.time }
+                if (location != null) {
+                    mapState.value?.animateCamera(
+                        CameraUpdateFactory.newLatLngZoom(LatLng(location.latitude, location.longitude), 14.0)
+                    )
+                    mapSearchStatus.value = "تم الانتقال إلى موقعك التقريبي على الخريطة"
+                } else {
+                    mapSearchStatus.value = "لم يتوفر موقع حديث. فعّل GPS وحاول مجدداً."
+                }
+            } catch (_: SecurityException) {
+                mapSearchStatus.value = "لم يُسمح بالوصول إلى الموقع. تحقق من أذونات التطبيق."
+            } catch (_: Exception) {
+                mapSearchStatus.value = "تعذر تحديد الموقع حالياً. تحقق من تشغيل GPS."
+            }
+        } else {
+            mapSearchStatus.value = "يلزم السماح بإذن الموقع لاستخدام هذه الخاصية."
+        }
     }
 
     val importLauncher = rememberLauncherForActivityResult(
@@ -211,7 +250,7 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+            .padding(start = 16.dp, top = 14.dp, end = 16.dp, bottom = 36.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -222,10 +261,84 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
                 color = MaterialTheme.colorScheme.onBackground
             )
             Text(
-                text = "حدد أرضك على الخريطة لنبدأ إعداد ملف مزرعتك.",
+                text = "ابحث عن أرضك باسم المنطقة أو انتقل إلى موقعك، ثم حدد حدود المزرعة.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+        }
+
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(20.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+        ) {
+            Column(
+                modifier = Modifier.padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text("ابحث عن أرضك", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                OutlinedTextField(
+                    value = placeQuery.value,
+                    onValueChange = { placeQuery.value = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text("اسم المنطقة أو المكان") },
+                    placeholder = { Text("مثال: وهران، السانية، معسكر") },
+                    trailingIcon = {
+                        IconButton(
+                            enabled = placeQuery.value.isNotBlank(),
+                            onClick = {
+                                val query = placeQuery.value.trim()
+                                scope.launch {
+                                    mapSearchStatus.value = "جارٍ البحث عن المكان..."
+                                    try {
+                                        val result = withContext(Dispatchers.IO) {
+                                            @Suppress("DEPRECATION")
+                                            Geocoder(context, Locale.getDefault()).getFromLocationName(query, 1)
+                                        }?.firstOrNull()
+                                        if (result != null) {
+                                            mapState.value?.animateCamera(
+                                                CameraUpdateFactory.newLatLngZoom(
+                                                    LatLng(result.latitude, result.longitude), 13.0
+                                                )
+                                            )
+                                            mapSearchStatus.value = "تم العثور على المكان. قرّب الخريطة وحدد زوايا أرضك."
+                                        } else {
+                                            mapSearchStatus.value = "لم نعثر على هذا المكان. جرّب اسماً أوضح أو أقرب مدينة."
+                                        }
+                                    } catch (_: Exception) {
+                                        mapSearchStatus.value = "تعذر البحث عن المكان. تحقق من اتصال الإنترنت."
+                                    }
+                                }
+                            }
+                        ) {
+                            Icon(Icons.Default.Search, contentDescription = "بحث عن المكان")
+                        }
+                    }
+                )
+                OutlinedButton(
+                    onClick = {
+                        locationPermissionLauncher.launch(
+                            arrayOf(
+                                Manifest.permission.ACCESS_FINE_LOCATION,
+                                Manifest.permission.ACCESS_COARSE_LOCATION
+                            )
+                        )
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Default.MyLocation, contentDescription = null)
+                    Spacer(modifier = Modifier.size(8.dp))
+                    Text("استخدم موقعي الحالي")
+                }
+                if (mapSearchStatus.value.isNotBlank()) {
+                    Text(
+                        mapSearchStatus.value,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
         }
 
         Card(
