@@ -274,11 +274,20 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
                                         )
                                     )
                                     // Reapply saved/imported points after the asynchronous style is ready.
-                                    updateFarmBoundary(map, boundaryPoints.toList())
-                                    map.cameraPosition = CameraPosition.Builder()
-                                        .target(LatLng(28.0, 2.6))
-                                        .zoom(4.2)
-                                        .build()
+                                    val restoredPoints = boundaryPoints.toList()
+                                    updateFarmBoundary(map, restoredPoints)
+                                    if (restoredPoints.size >= 3) {
+                                        val bounds = org.maplibre.android.geometry.LatLngBounds.Builder()
+                                        restoredPoints.forEach { bounds.include(it) }
+                                        map.moveCamera(
+                                            CameraUpdateFactory.newLatLngBounds(bounds.build(), 48)
+                                        )
+                                    } else {
+                                        map.cameraPosition = CameraPosition.Builder()
+                                            .target(LatLng(28.0, 2.6))
+                                            .zoom(4.2)
+                                            .build()
+                                    }
                                     map.addOnMapClickListener { coordinate ->
                                         if (isDrawing.value) {
                                             clearSentinelAnalysis()
