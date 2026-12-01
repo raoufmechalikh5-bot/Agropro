@@ -261,95 +261,105 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
                 color = MaterialTheme.colorScheme.onBackground
             )
             Text(
-                text = "ابحث عن أرضك باسم المنطقة أو انتقل إلى موقعك، ثم حدد حدود المزرعة.",
+                text = "ابحث عن موقع أرضك أو استخدم موقعك الحالي، ثم ارسم حدودها مباشرة على الخريطة.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
 
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(20.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-        ) {
-            Column(
-                modifier = Modifier.padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Text("ابحث عن أرضك", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                OutlinedTextField(
-                    value = placeQuery.value,
-                    onValueChange = { placeQuery.value = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    label = { Text("اسم المنطقة أو المكان") },
-                    placeholder = { Text("مثال: وهران، السانية، معسكر") },
-                    trailingIcon = {
-                        IconButton(
-                            enabled = placeQuery.value.isNotBlank(),
-                            onClick = {
-                                val query = placeQuery.value.trim()
-                                scope.launch {
-                                    mapSearchStatus.value = "جارٍ البحث عن المكان..."
-                                    try {
-                                        val result = withContext(Dispatchers.IO) {
-                                            @Suppress("DEPRECATION")
-                                            Geocoder(context, Locale.getDefault()).getFromLocationName(query, 1)
-                                        }?.firstOrNull()
-                                        if (result != null) {
-                                            mapState.value?.animateCamera(
-                                                CameraUpdateFactory.newLatLngZoom(
-                                                    LatLng(result.latitude, result.longitude), 13.0
-                                                )
-                                            )
-                                            mapSearchStatus.value = "تم العثور على المكان. قرّب الخريطة وحدد زوايا أرضك."
-                                        } else {
-                                            mapSearchStatus.value = "لم نعثر على هذا المكان. جرّب اسماً أوضح أو أقرب مدينة."
-                                        }
-                                    } catch (_: Exception) {
-                                        mapSearchStatus.value = "تعذر البحث عن المكان. تحقق من اتصال الإنترنت."
-                                    }
-                                }
-                            }
-                        ) {
-                            Icon(Icons.Default.Search, contentDescription = "بحث عن المكان")
-                        }
-                    }
-                )
-                OutlinedButton(
-                    onClick = {
-                        locationPermissionLauncher.launch(
-                            arrayOf(
-                                Manifest.permission.ACCESS_FINE_LOCATION,
-                                Manifest.permission.ACCESS_COARSE_LOCATION
-                            )
-                        )
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Icon(Icons.Default.MyLocation, contentDescription = null)
-                    Spacer(modifier = Modifier.size(8.dp))
-                    Text("استخدم موقعي الحالي")
-                }
-                if (mapSearchStatus.value.isNotBlank()) {
-                    Text(
-                        mapSearchStatus.value,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-        }
 
         Card(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f, fill = false)
-                .height(350.dp),
+                .height(520.dp),
             shape = RoundedCornerShape(24.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .fillMaxWidth()
+                        .padding(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedTextField(
+                            value = placeQuery.value,
+                            onValueChange = { placeQuery.value = it },
+                            modifier = Modifier.weight(1f),
+                            singleLine = true,
+                            shape = RoundedCornerShape(14.dp),
+                            placeholder = { Text("ابحث باسم الولاية أو البلدية أو المنطقة") },
+                            trailingIcon = {
+                                IconButton(
+                                    enabled = placeQuery.value.isNotBlank(),
+                                    onClick = {
+                                        val query = placeQuery.value.trim()
+                                        scope.launch {
+                                            mapSearchStatus.value = "جارٍ البحث عن المكان..."
+                                            try {
+                                                val result = withContext(Dispatchers.IO) {
+                                                    @Suppress("DEPRECATION")
+                                                    Geocoder(context, Locale.getDefault()).getFromLocationName(query, 1)
+                                                }?.firstOrNull()
+                                                if (result != null) {
+                                                    mapState.value?.animateCamera(
+                                                        CameraUpdateFactory.newLatLngZoom(
+                                                            LatLng(result.latitude, result.longitude), 14.0
+                                                        )
+                                                    )
+                                                    mapSearchStatus.value = "تم العثور على المكان. حدد زوايا أرضك مباشرة على الخريطة."
+                                                } else {
+                                                    mapSearchStatus.value = "لم نعثر على المكان. جرّب اسم البلدية أو الولاية."
+                                                }
+                                            } catch (_: Exception) {
+                                                mapSearchStatus.value = "تعذر البحث. تحقق من اتصال الإنترنت."
+                                            }
+                                        }
+                                    }
+                                ) {
+                                    Icon(Icons.Default.Search, contentDescription = "بحث")
+                                }
+                            }
+                        )
+                        Surface(
+                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
+                            shape = RoundedCornerShape(14.dp)
+                        ) {
+                            IconButton(
+                                onClick = {
+                                    locationPermissionLauncher.launch(
+                                        arrayOf(
+                                            Manifest.permission.ACCESS_FINE_LOCATION,
+                                            Manifest.permission.ACCESS_COARSE_LOCATION
+                                        )
+                                    )
+                                }
+                            ) {
+                                Icon(Icons.Default.MyLocation, contentDescription = "تحديد موقعي على الخريطة")
+                            }
+                        }
+                    }
+                    if (mapSearchStatus.value.isNotBlank()) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Text(
+                                mapSearchStatus.value,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+                }
                 AndroidView(
                     modifier = Modifier.fillMaxSize(),
                     factory = { viewContext ->
@@ -420,7 +430,7 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
                 )
 
                 Surface(
-                    modifier = Modifier.align(Alignment.TopEnd).padding(10.dp),
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(10.dp),
                     color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
                     shape = RoundedCornerShape(12.dp)
                 ) {
