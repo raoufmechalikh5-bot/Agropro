@@ -743,7 +743,7 @@ private fun AgroBottomNavigationBar(
             .fillMaxWidth()
             .navigationBarsPadding()
             .padding(horizontal = 14.dp, vertical = 8.dp)
-            .height(78.dp)
+            .height(82.dp)
             .clip(barShape),
         shape = barShape,
         color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
@@ -802,20 +802,15 @@ private fun AgroBottomNavigationBar(
                             modifier = Modifier.size(24.dp)
                         )
                     }
-                    androidx.compose.animation.AnimatedVisibility(
-                        visible = selected,
-                        enter = fadeIn(tween(160)) + scaleIn(initialScale = 0.96f, animationSpec = tween(160)),
-                        exit = fadeOut(tween(120))
-                    ) {
-                        Text(
-                            text = label,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                            fontWeight = FontWeight.SemiBold,
-                            color = contentColor
-                        )
-                    }
+                    Text(
+                        text = label,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                        color = contentColor
+                    )
                 }
             }
 
@@ -864,20 +859,15 @@ private fun AgroBottomNavigationBar(
                         modifier = Modifier.size(24.dp)
                     )
                 }
-                androidx.compose.animation.AnimatedVisibility(
-                    visible = smartFarmSelected,
-                    enter = fadeIn(tween(160)) + scaleIn(initialScale = 0.96f, animationSpec = tween(160)),
-                    exit = fadeOut(tween(120))
-                ) {
-                    Text(
-                        text = agroText("المزرعة"),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                        fontWeight = FontWeight.SemiBold,
-                        color = smartFarmColor
-                    )
-                }
+                Text(
+                    text = agroText("المزرعة"),
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                    fontWeight = if (smartFarmSelected) FontWeight.SemiBold else FontWeight.Medium,
+                    color = smartFarmColor
+                )
             }
         }
     }
