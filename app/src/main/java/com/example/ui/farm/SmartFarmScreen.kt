@@ -6,6 +6,8 @@ import android.location.Geocoder
 import android.location.LocationManager
 import android.net.Uri
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import java.net.URL
 import java.net.HttpURLConnection
 import kotlinx.coroutines.withContext
@@ -84,6 +86,7 @@ import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapLibreMap
+import org.maplibre.android.maps.MapLibreMapOptions
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
 import org.maplibre.android.style.layers.CircleLayer
@@ -106,20 +109,27 @@ import org.maplibre.geojson.Polygon
 
 private const val FARM_MAP_STYLE_JSON = """{
     "version": 8,
-    "name": "AgroPro OpenStreetMap",
+    "name": "AgroPro Satellite Basemap",
     "sources": {
-        "agropro-osm": {
+        "agropro-esri-imagery": {
             "type": "raster",
-            "tiles": ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"],
+            "tiles": ["https://services.arcgisonline.com/arcgis/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"],
             "tileSize": 256,
-            "attribution": "© OpenStreetMap contributors"
+            "attribution": "Imagery © Esri, Maxar, Earthstar Geographics, and the GIS User Community"
         }
     },
     "layers": [
         {
-            "id": "agropro-osm-base",
+            "id": "agropro-map-background",
+            "type": "background",
+            "paint": {
+                "background-color": "#24352B"
+            }
+        },
+        {
+            "id": "agropro-esri-imagery-base",
             "type": "raster",
-            "source": "agropro-osm"
+            "source": "agropro-esri-imagery"
         }
     ]
 }"""
@@ -171,8 +181,8 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
         OkHttpClient.Builder()
             .addInterceptor { chain ->
                 val original = chain.request()
-                val isOsmTile = original.url.host == "tile.openstreetmap.org"
-                val request = if (isOsmTile) {
+                val isBaseMapTile = original.url.host == "services.arcgisonline.com"
+                val request = if (isBaseMapTile) {
                     original.newBuilder()
                         .header("User-Agent", "AgroPro Android/1.0 (com.aistudio.applet.zhvnnf)")
                         .build()
@@ -180,11 +190,13 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
                     original
                 }
                 val response = chain.proceed(request)
-                if (isOsmTile) {
-                    android.util.Log.i("SmartFarmMap", "OSM tile response: HTTP ${response.code}")
+                if (isBaseMapTile) {
+                    android.util.Log.i("SmartFarmMap", "Esri basemap tile response: HTTP ${response.code}")
                     if (!response.isSuccessful) {
-                        mapLoadError.value = "مصدر الخرائط رفض طلب الصور (HTTP ${response.code})."
-                        android.util.Log.e("SmartFarmMap", "OSM tile request rejected: HTTP ${response.code}")
+                        Handler(Looper.getMainLooper()).post {
+                            mapLoadError.value = "تعذر تحميل صور الخريطة من Esri (HTTP ${response.code})."
+                        }
+                        android.util.Log.e("SmartFarmMap", "Esri basemap tile rejected: HTTP ${response.code}")
                     }
                 }
                 response
@@ -366,6 +378,103 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
+                AndroidView(
+                    modifier = Modifier.fillMaxSize(),
+                    factory = { viewContext ->
+                        // MainActivity initializes MapLibre before Compose creates this view.
+                        // Configure raster requests before constructing MapView.
+                        HttpRequestUtil.setOkHttpClient(mapHttpClient)
+                        val mapOptions = MapLibreMapOptions.createFromAttributes(viewContext)
+                            .textureMode(true)
+                        MapView(viewContext, mapOptions).apply {
+                            setOnTouchListener { view, event ->
+                                when (event.actionMasked) {
+                                    android.view.MotionEvent.ACTION_DOWN,
+                                    android.view.MotionEvent.ACTION_MOVE ->
+                                        view.parent?.requestDisallowInterceptTouchEvent(true)
+                                    android.view.MotionEvent.ACTION_UP,
+                                    android.view.MotionEvent.ACTION_CANCEL ->
+                                        view.parent?.requestDisallowInterceptTouchEvent(false)
+                                }
+                                false
+                            }
+                            onCreate(Bundle())
+                            mapViewState.value = this
+                            addOnDidFailLoadingMapListener { errorMessage ->
+                                mapLoadError.value = errorMessage
+                                android.util.Log.e("SmartFarmMap", "MapLibre loading failed: $errorMessage")
+                            }
+                            addOnDidFinishLoadingStyleListener {
+                                mapLoadError.value = ""
+                            }
+                            getMapAsync { map ->
+                                mapState.value = map
+                                map.uiSettings.isLogoEnabled = false
+                                try {
+                                    map.setStyle(Style.Builder().fromJson(FARM_MAP_STYLE_JSON)) { style ->
+                                    mapLoadError.value = ""
+                                    val source = GeoJsonSource(
+                                        FARM_BOUNDARY_SOURCE,
+                                        FeatureCollection.fromFeatures(emptyList())
+                                    )
+                                    style.addSource(source)
+                                    style.addLayer(
+                                        FillLayer("farm-boundary-fill", FARM_BOUNDARY_SOURCE).withProperties(
+                                            fillColor("#43A047"),
+                                            fillOpacity(0.24f)
+                                        )
+                                    )
+                                    style.addLayer(
+                                        LineLayer("farm-boundary-line", FARM_BOUNDARY_SOURCE).withProperties(
+                                            lineColor("#1B5E20"),
+                                            lineWidth(3f)
+                                        )
+                                    )
+                                    style.addLayer(
+                                        CircleLayer("farm-boundary-points", FARM_BOUNDARY_SOURCE).withProperties(
+                                            circleColor("#1B5E20"),
+                                            circleRadius(6f),
+                                            circleStrokeColor("#FFFFFF"),
+                                            circleStrokeWidth(2f)
+                                        )
+                                    )
+                                    // Reapply saved/imported points after the asynchronous style is ready.
+                                    val restoredPoints = boundaryPoints.toList()
+                                    updateFarmBoundary(map, restoredPoints)
+                                    if (restoredPoints.size >= 3) {
+                                        val bounds = org.maplibre.android.geometry.LatLngBounds.Builder()
+                                        restoredPoints.forEach { bounds.include(it) }
+                                        map.moveCamera(
+                                            CameraUpdateFactory.newLatLngBounds(bounds.build(), 48)
+                                        )
+                                    } else {
+                                        map.cameraPosition = CameraPosition.Builder()
+                                            .target(LatLng(28.0, 2.6))
+                                            .zoom(4.2)
+                                            .build()
+                                    }
+                                    map.addOnMapClickListener { coordinate ->
+                                        if (isDrawing.value) {
+                                            clearSentinelAnalysis()
+                                            boundaryPoints.add(coordinate)
+                                            boundarySource.value = "رسم على الخريطة"
+                                            updateFarmBoundary(map, boundaryPoints.toList())
+                                            true
+                                        } else {
+                                            false
+                                        }
+                                    }
+                                    }
+                                } catch (error: Exception) {
+                                    mapLoadError.value = error.message ?: "حدث خطأ أثناء تهيئة نمط الخريطة."
+                                    android.util.Log.e("SmartFarmMap", "Map style initialization failed", error)
+                                }
+                            }
+                        }
+                    },
+                    update = { }
+                )
+
                 Column(
                     modifier = Modifier
                         .align(Alignment.TopStart)
@@ -449,93 +558,7 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
                         }
                     }
                 }
-                AndroidView(
-                    modifier = Modifier.fillMaxSize(),
-                    factory = { viewContext ->
-                        // Initialize MapLibre before HttpRequestUtil initializes HttpRequestImpl.
-                        MapLibre.getInstance(
-                            viewContext.applicationContext,
-                            null,
-                            WellKnownTileServer.MapLibre
-                        )
-                        HttpRequestUtil.setOkHttpClient(mapHttpClient)
-                        MapView(viewContext).apply {
-                            onCreate(Bundle())
-                            mapViewState.value = this
-                            addOnDidFailLoadingMapListener { errorMessage ->
-                                mapLoadError.value = errorMessage
-                                android.util.Log.e("SmartFarmMap", "MapLibre loading failed: $errorMessage")
-                            }
-                            addOnDidFinishLoadingStyleListener {
-                                mapLoadError.value = ""
-                            }
-                            getMapAsync { map ->
-                                mapState.value = map
-                                map.uiSettings.isLogoEnabled = false
-                                try {
-                                    map.setStyle(Style.Builder().fromJson(FARM_MAP_STYLE_JSON)) { style ->
-                                    mapLoadError.value = ""
-                                    val source = GeoJsonSource(
-                                        FARM_BOUNDARY_SOURCE,
-                                        FeatureCollection.fromFeatures(emptyList())
-                                    )
-                                    style.addSource(source)
-                                    style.addLayer(
-                                        FillLayer("farm-boundary-fill", FARM_BOUNDARY_SOURCE).withProperties(
-                                            fillColor("#43A047"),
-                                            fillOpacity(0.24f)
-                                        )
-                                    )
-                                    style.addLayer(
-                                        LineLayer("farm-boundary-line", FARM_BOUNDARY_SOURCE).withProperties(
-                                            lineColor("#1B5E20"),
-                                            lineWidth(3f)
-                                        )
-                                    )
-                                    style.addLayer(
-                                        CircleLayer("farm-boundary-points", FARM_BOUNDARY_SOURCE).withProperties(
-                                            circleColor("#1B5E20"),
-                                            circleRadius(6f),
-                                            circleStrokeColor("#FFFFFF"),
-                                            circleStrokeWidth(2f)
-                                        )
-                                    )
-                                    // Reapply saved/imported points after the asynchronous style is ready.
-                                    val restoredPoints = boundaryPoints.toList()
-                                    updateFarmBoundary(map, restoredPoints)
-                                    if (restoredPoints.size >= 3) {
-                                        val bounds = org.maplibre.android.geometry.LatLngBounds.Builder()
-                                        restoredPoints.forEach { bounds.include(it) }
-                                        map.moveCamera(
-                                            CameraUpdateFactory.newLatLngBounds(bounds.build(), 48)
-                                        )
-                                    } else {
-                                        map.cameraPosition = CameraPosition.Builder()
-                                            .target(LatLng(28.0, 2.6))
-                                            .zoom(4.2)
-                                            .build()
-                                    }
-                                    map.addOnMapClickListener { coordinate ->
-                                        if (isDrawing.value) {
-                                            clearSentinelAnalysis()
-                                            boundaryPoints.add(coordinate)
-                                            boundarySource.value = "رسم على الخريطة"
-                                            updateFarmBoundary(map, boundaryPoints.toList())
-                                            true
-                                        } else {
-                                            false
-                                        }
-                                    }
-                                    }
-                                } catch (error: Exception) {
-                                    mapLoadError.value = error.message ?: "حدث خطأ أثناء تهيئة نمط الخريطة."
-                                    android.util.Log.e("SmartFarmMap", "Map style initialization failed", error)
-                                }
-                            }
-                        }
-                    },
-                    update = { }
-                )
+
 
                 if (mapLoadError.value.isNotBlank()) {
                     Surface(
