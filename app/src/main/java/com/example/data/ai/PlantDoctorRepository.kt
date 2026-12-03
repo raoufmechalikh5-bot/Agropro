@@ -97,19 +97,74 @@ class PlantDoctorRepository {
                     }
 
                     val conn = URL(PROXY_URL).openConnection() as HttpURLConnection
-                    conn.requestMethod = "POST"
-                    conn.connectTimeout = 15_000
-                    conn.readTimeout = 40_000
-                    conn.doOutput = true
-                    conn.setRequestProperty("Content-Type", "application/json")
-                    conn.outputStream.use { it.write(wrapperBody.toString().toByteArray()) }
+                    try {
+                        conn.requestMethod = "POST"
+                        conn.connectTimeout = 15_000
+                        conn.readTimeout = 40_000
+                        conn.doOutput = true
+                        conn.setRequestProperty("Content-Type", "application/json")
+                        conn.setRequestProperty("Accept", "application/json")
+                        conn.outputStream.use { it.write(wrapperBody.toString().toByteArray(Charsets.UTF_8)) }
 
-                    val code = conn.responseCode
-                    val text = (if (code in 200..299) conn.inputStream else conn.errorStream)
-                        ?.bufferedReader()?.use { it.readText() } ?: ""
+                        val code = conn.responseCode
+                        val responseBody = (if (code in 200..299) conn.inputStream else conn.errorStream)
+                            ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
 
-                    if (code !in 200..299) {
-                        Log.e(TAG, "HTTP $code on $modelName:$text")
+                        if (code !in 200..299) {
+                            // Avoid logging the full server response, which may contain internal details.
+                            Log.w(TAG, "HTTP $code on $modelName")
+                            val apiMsg = try {
+                                JSONObject(responseBody).getJSONObject("error").getString("message")
+                            } catch (e: Exception) {
+                                "رمز الخطأ $code"
+                            }
+                            lastErrorMsg = "[$modelName]$apiMsg"
+                            continue
+                        }
+
+                        val parts = JSONObject(responseBody).getJSONArray("candidates").getJSONObject(0)
+                            .getJSONObject("content").getJSONArray("parts")
+                        val raw = buildString {
+                            for (i in 0 until parts.length()) {
+                                val part = parts.getJSONObject(i)
+                                if (!part.optBoolean("thought", false)) {
+                                    append(part.optString("text"))
+                                }
+                            }
+                        }.trim().removePrefix("```json").removePrefix("```").removeSuffix("```").trim()
+
+                        if (raw.isBlank()) {
+                            lastErrorMsg = "[$modelName] أرجع الخادم رداً فارغاً."
+                            continue
+                        }
+
+                        val json = JSONObject(raw)
+                        val arr = json.optJSONArray("recommendations")
+                        val recs = buildList {
+                            if (arr != null) for (i in 0 until arr.length()) {
+                                val s = arr.optString(i)
+                                if (s.isNotBlank()) add(s)
+                            }
+                        }
+
+                        return@withContext Result.success(
+                            PlantDiagnosisResult(
+                                cropNameAr = json.optString("cropNameAr", "نبات غير محدد"),
+                                diseaseNameAr = json.optString("diseaseNameAr", "تشخيص غير محدد"),
+                                scientificName = json.optString("scientificName", "Unknown species"),
+                                cause = json.optString("cause", "فطري"),
+                                severity = json.optString("severity", "متوسطة"),
+                                confidencePercent = json.optInt("confidencePercent", 85).coerceIn(0, 100),
+                                clarificationNeeded = json.optString("clarificationNeeded", "").trim(),
+                                activeIngredient = json.optString("activeIngredient", "يرجى استشارة مهندس وقاية النبات"),
+                                phiDays = json.optString("phiDays", "حسب بطاقة المبيد"),
+                                summary = json.optString("summary", ""),
+                                recommendations = recs
+                            )
+                        )
+                    } finally {
+                        conn.disconnect()
+                    }
                         val apiMsg = try {
                             JSONObject(text).getJSONObject("error").getString("message")
                         } catch (e: Exception) {
