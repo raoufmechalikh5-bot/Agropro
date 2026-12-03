@@ -4,6 +4,9 @@ import android.Manifest
 import android.content.Context
 import android.location.Geocoder
 import android.location.LocationManager
+import android.location.Location
+import android.location.LocationListener
+import android.os.Build
 import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
@@ -177,6 +180,7 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
     val mapViewState = remember { mutableStateOf<MapView?>(null) }
     val mapState = remember { mutableStateOf<MapLibreMap?>(null) }
     val mapLoadError = remember { mutableStateOf("") }
+    val mapTileStatus = remember { mutableStateOf("تهيئة الخريطة...") }
     val mapHttpClient = remember {
         OkHttpClient.Builder()
             .addInterceptor { chain ->
@@ -192,10 +196,17 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
                 val response = chain.proceed(request)
                 if (isBaseMapTile) {
                     android.util.Log.i("SmartFarmMap", "Esri basemap tile response: HTTP ${response.code}")
-                    if (!response.isSuccessful) {
-                        Handler(Looper.getMainLooper()).post {
+                    Handler(Looper.getMainLooper()).post {
+                        mapTileStatus.value = if (response.isSuccessful) {
+                            "وصلت صور الخريطة من الخادم بنجاح (HTTP ${response.code})"
+                        } else {
+                            "فشل تحميل صور الخريطة (HTTP ${response.code})"
+                        }
+                        if (!response.isSuccessful) {
                             mapLoadError.value = "تعذر تحميل صور الخريطة من Esri (HTTP ${response.code})."
                         }
+                    }
+                    if (!response.isSuccessful) {
                         android.util.Log.e("SmartFarmMap", "Esri basemap tile rejected: HTTP ${response.code}")
                     }
                 }
@@ -235,16 +246,58 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
         ) {
             try {
                 val manager = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
-                val location = manager.getProviders(true)
-                    .mapNotNull { provider -> runCatching { manager.getLastKnownLocation(provider) }.getOrNull() }
-                    .maxByOrNull { it.time }
-                if (location != null) {
-                    mapState.value?.animateCamera(
-                        CameraUpdateFactory.newLatLngZoom(LatLng(location.latitude, location.longitude), 14.0)
-                    )
-                    mapSearchStatus.value = "تم الانتقال إلى موقعك التقريبي على الخريطة"
+                val provider = listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)
+                    .firstOrNull { runCatching { manager.isProviderEnabled(it) }.getOrDefault(false) }
+                if (provider == null) {
+                    mapSearchStatus.value = "فعّل خدمات الموقع (GPS) في الهاتف ثم أعد المحاولة."
                 } else {
-                    mapSearchStatus.value = "لم يتوفر موقع حديث. فعّل GPS وحاول مجدداً."
+                    fun moveToLocation(location: Location?) {
+                        if (location == null) {
+                            val cached = manager.getProviders(true)
+                                .mapNotNull { name -> runCatching { manager.getLastKnownLocation(name) }.getOrNull() }
+                                .maxByOrNull { it.time }
+                            if (cached != null) {
+                                mapState.value?.animateCamera(
+                                    CameraUpdateFactory.newLatLngZoom(LatLng(cached.latitude, cached.longitude), 14.0)
+                                )
+                                mapSearchStatus.value = "استخدمنا آخر موقع متاح؛ تعذر الحصول على تحديث جديد."
+                            } else {
+                                mapSearchStatus.value = "لم يصل موقع من الهاتف. تأكد من تشغيل GPS والاتصال، ثم حاول مجدداً."
+                            }
+                            return
+                        }
+                        val map = mapState.value
+                        if (map == null) {
+                            mapSearchStatus.value = "الخريطة لم تجهز بعد. انتظر قليلاً ثم أعد المحاولة."
+                        } else {
+                            map.animateCamera(
+                                CameraUpdateFactory.newLatLngZoom(LatLng(location.latitude, location.longitude), 14.0)
+                            )
+                            mapSearchStatus.value = "تم تحديد موقعك الحالي والانتقال إليه."
+                        }
+                    }
+
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                        manager.getCurrentLocation(provider, null, context.mainExecutor) { location ->
+                            moveToLocation(location)
+                        }
+                    } else {
+                        @Suppress("DEPRECATION")
+                        manager.requestSingleUpdate(
+                            provider,
+                            object : LocationListener {
+                                override fun onLocationChanged(location: Location) {
+                                    manager.removeUpdates(this)
+                                    moveToLocation(location)
+                                }
+                                override fun onProviderEnabled(providerName: String) = Unit
+                                override fun onProviderDisabled(providerName: String) = Unit
+                                @Deprecated("Deprecated in Android")
+                                override fun onStatusChanged(providerName: String?, status: Int, extras: Bundle?) = Unit
+                            },
+                            Looper.getMainLooper()
+                        )
+                    }
                 }
             } catch (_: SecurityException) {
                 mapSearchStatus.value = "لم يُسمح بالوصول إلى الموقع. تحقق من أذونات التطبيق."
@@ -406,6 +459,7 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
                             }
                             addOnDidFinishLoadingStyleListener {
                                 mapLoadError.value = ""
+                                mapTileStatus.value = "تم تحميل نمط الخريطة؛ ننتظر صور الأقمار الصناعية..."
                             }
                             getMapAsync { map ->
                                 mapState.value = map
@@ -559,6 +613,19 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
                     }
                 }
 
+
+                Surface(
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(10.dp),
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+                    shape = RoundedCornerShape(10.dp)
+                ) {
+                    Text(
+                        text = mapTileStatus.value,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
 
                 if (mapLoadError.value.isNotBlank()) {
                     Surface(
