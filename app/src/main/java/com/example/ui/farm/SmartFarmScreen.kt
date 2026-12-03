@@ -451,8 +451,9 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
                 AndroidView(
                     modifier = Modifier.fillMaxSize(),
                     factory = { viewContext ->
+                        // Initialize MapLibre before HttpRequestUtil initializes HttpRequestImpl.
+                        MapLibre.getInstance(viewContext.applicationContext)
                         HttpRequestUtil.setOkHttpClient(mapHttpClient)
-                        MapLibre.getInstance(viewContext)
                         MapView(viewContext).apply {
                             onCreate(Bundle())
                             mapViewState.value = this
