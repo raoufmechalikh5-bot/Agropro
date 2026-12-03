@@ -415,18 +415,16 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
 
         }
 
-        if (com.example.BuildConfig.DEBUG) {
-            OutlinedButton(
-                onClick = {
-                    context.startActivity(Intent(context, com.example.MapLibreDiagnosticActivity::class.java))
-                },
-                modifier = Modifier.fillMaxWidth().height(52.dp),
-                shape = RoundedCornerShape(14.dp)
-            ) {
-                Icon(Icons.Default.Map, contentDescription = null)
-                Spacer(modifier = Modifier.size(8.dp))
-                Text("فتح اختبار الخريطة المستقل")
-            }
+        Button(
+            onClick = {
+                context.startActivity(Intent(context, com.example.MapLibreDiagnosticActivity::class.java))
+            },
+            modifier = Modifier.fillMaxWidth().height(56.dp),
+            shape = RoundedCornerShape(14.dp)
+        ) {
+            Icon(Icons.Default.Map, contentDescription = null)
+            Spacer(modifier = Modifier.size(8.dp))
+            Text("اختبار محرك الخريطة (مؤقت)")
         }
 
         Button(
