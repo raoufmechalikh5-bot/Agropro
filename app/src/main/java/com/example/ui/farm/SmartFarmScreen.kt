@@ -413,18 +413,19 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
-            if (com.example.BuildConfig.DEBUG) {
-                OutlinedButton(
-                    onClick = {
-                        context.startActivity(Intent(context, com.example.MapLibreDiagnosticActivity::class.java))
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp)
-                ) {
-                    Icon(Icons.Default.Map, contentDescription = null)
-                    Spacer(modifier = Modifier.size(8.dp))
-                    Text("اختبار محرك الخريطة (تشخيص منفصل)")
-                }
+        }
+
+        if (com.example.BuildConfig.DEBUG) {
+            OutlinedButton(
+                onClick = {
+                    context.startActivity(Intent(context, com.example.MapLibreDiagnosticActivity::class.java))
+                },
+                modifier = Modifier.fillMaxWidth().height(52.dp),
+                shape = RoundedCornerShape(14.dp)
+            ) {
+                Icon(Icons.Default.Map, contentDescription = null)
+                Spacer(modifier = Modifier.size(8.dp))
+                Text("فتح اختبار الخريطة المستقل")
             }
         }
 
@@ -645,19 +646,6 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
                 }
 
 
-                Surface(
-                    modifier = Modifier.align(Alignment.BottomCenter).padding(10.dp),
-                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
-                    shape = RoundedCornerShape(10.dp)
-                ) {
-                    Text(
-                        text = mapTileStatus.value,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                }
-
                 if (mapLoadError.value.isNotBlank()) {
                     Surface(
                         modifier = Modifier.align(Alignment.TopCenter).padding(12.dp),
@@ -672,46 +660,44 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
                         )
                     }
                 }
+            }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            listOf("map" to "خريطة", "rgb" to "صورة", "ndvi" to "NDVI", "ndmi" to "NDMI").forEach { (mode, label) ->
                 Surface(
-                    modifier = Modifier.align(Alignment.BottomEnd).padding(10.dp),
-                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
-                    shape = RoundedCornerShape(12.dp)
+                    modifier = Modifier.weight(1f).height(48.dp).clickable {
+                        selectedMapLayer.value = mode
+                        rgbLayerState.value?.setProperties(visibility(if (mode == "rgb") "visible" else "none"))
+                        ndviLayerState.value?.setProperties(visibility(if (mode == "ndvi") "visible" else "none"))
+                        ndmiLayerState.value?.setProperties(visibility(if (mode == "ndmi") "visible" else "none"))
+                    },
+                    color = if (selectedMapLayer.value == mode) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
+                    shape = RoundedCornerShape(12.dp),
+                    tonalElevation = 1.dp
                 ) {
-                    Row(modifier = Modifier.padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        listOf("map" to "خريطة", "rgb" to "صورة", "ndvi" to "NDVI", "ndmi" to "NDMI").forEach { (mode, label) ->
-                            Text(
-                                label,
-                                modifier = Modifier.clickable {
-                                    selectedMapLayer.value = mode
-                                    rgbLayerState.value?.setProperties(visibility(if (mode == "rgb") "visible" else "none"))
-                                    ndviLayerState.value?.setProperties(visibility(if (mode == "ndvi") "visible" else "none"))
-                                    ndmiLayerState.value?.setProperties(visibility(if (mode == "ndmi") "visible" else "none"))
-                                }.background(
-                                    if (selectedMapLayer.value == mode) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
-                                    RoundedCornerShape(8.dp)
-                                ).padding(horizontal = 9.dp, vertical = 8.dp),
-                                color = MaterialTheme.colorScheme.onSurface,
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                        Text(label, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
                     }
                 }
+            }
+        }
 
-                Surface(
-                    modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .padding(10.dp),
-                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
-                    shape = RoundedCornerShape(8.dp)
-                ) {
-                    Text(
-                        text = if (selectedMapLayer.value == "map") "Imagery © Esri, Maxar, Earthstar Geographics, and the GIS User Community" else "Sentinel-2 · Copernicus/ESA · Microsoft Planetary Computer",
-                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+            shape = RoundedCornerShape(10.dp)
+        ) {
+            Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(mapTileStatus.value, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurface)
+                Text(
+                    if (selectedMapLayer.value == "map") "Imagery © Esri, Maxar, Earthstar Geographics, and the GIS User Community" else "Sentinel-2 · Copernicus/ESA · Microsoft Planetary Computer",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
 
