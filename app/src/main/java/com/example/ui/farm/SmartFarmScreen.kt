@@ -163,6 +163,8 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val mapViewState = remember { mutableStateOf<MapView?>(null) }
     val mapState = remember { mutableStateOf<MapLibreMap?>(null) }
+    val mapLoadStatus = remember { mutableStateOf("جارٍ تهيئة الخريطة...") }
+    val mapLoadError = remember { mutableStateOf("") }
     val boundaryPoints = remember { mutableStateListOf<LatLng>() }
     val isDrawing = remember { mutableStateOf(true) }
     val importStatus = remember { mutableStateOf("ارسم الحدود على الخريطة أو استورد ملفاً جاهزاً") }
@@ -428,10 +430,22 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
                         MapView(viewContext).apply {
                             onCreate(Bundle())
                             mapViewState.value = this
+                            addOnDidFailLoadingMapListener { errorMessage ->
+                                mapLoadError.value = errorMessage
+                                mapLoadStatus.value = "تعذر تحميل الخريطة. تحقق من الاتصال أو إعدادات مصدر الخرائط."
+                                android.util.Log.e("SmartFarmMap", "MapLibre loading failed: $errorMessage")
+                            }
+                            addOnDidFinishLoadingStyleListener {
+                                mapLoadError.value = ""
+                                mapLoadStatus.value = "تم تحميل نمط الخريطة."
+                            }
                             getMapAsync { map ->
                                 mapState.value = map
                                 map.uiSettings.isLogoEnabled = false
-                                map.setStyle(Style.Builder().fromJson(FARM_MAP_STYLE_JSON)) { style ->
+                                try {
+                                    map.setStyle(Style.Builder().fromJson(FARM_MAP_STYLE_JSON)) { style ->
+                                    mapLoadError.value = ""
+                                    mapLoadStatus.value = "تم تحميل الخريطة الأساسية."
                                     val source = GeoJsonSource(
                                         FARM_BOUNDARY_SOURCE,
                                         FeatureCollection.fromFeatures(emptyList())
@@ -483,6 +497,11 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
                                             false
                                         }
                                     }
+                                    }
+                                } catch (error: Exception) {
+                                    mapLoadError.value = error.message ?: "حدث خطأ أثناء تهيئة نمط الخريطة."
+                                    mapLoadStatus.value = "تعذر تهيئة الخريطة."
+                                    android.util.Log.e("SmartFarmMap", "Map style initialization failed", error)
                                 }
                             }
                         }
@@ -490,6 +509,20 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
                     update = { }
                 )
 
+                if (mapLoadError.value.isNotBlank()) {
+                    Surface(
+                        modifier = Modifier.align(Alignment.TopCenter).padding(12.dp),
+                        color = MaterialTheme.colorScheme.errorContainer,
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Text(
+                            text = "تعذر تحميل الخريطة: " + mapLoadError.value.take(180),
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onErrorContainer
+                        )
+                    }
+                }
                 Surface(
                     modifier = Modifier.align(Alignment.BottomEnd).padding(10.dp),
                     color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
