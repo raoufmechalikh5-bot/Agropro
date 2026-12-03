@@ -88,7 +88,7 @@ dependencies {
   implementation(platform(libs.androidx.compose.bom))
   implementation(platform(libs.firebase.bom))
   implementation(libs.accompanist.permissions)
-  implementation("org.maplibre.gl:android-sdk:13.6.1")
+  implementation("org.maplibre.gl:android-sdk-opengl:13.6.1")
   implementation(libs.androidx.activity.compose)
   implementation(libs.androidx.camera.camera2)
   implementation(libs.androidx.camera.core)
