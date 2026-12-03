@@ -77,6 +77,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import org.maplibre.android.MapLibre
+import org.maplibre.android.module.http.HttpRequestUtil
+import okhttp3.OkHttpClient
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
@@ -164,6 +166,30 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
     val mapViewState = remember { mutableStateOf<MapView?>(null) }
     val mapState = remember { mutableStateOf<MapLibreMap?>(null) }
     val mapLoadError = remember { mutableStateOf("") }
+    val mapHttpClient = remember {
+        OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                val original = chain.request()
+                val isOsmTile = original.url.host == "tile.openstreetmap.org"
+                val request = if (isOsmTile) {
+                    original.newBuilder()
+                        .header("User-Agent", "AgroPro Android/1.0 (com.aistudio.applet.zhvnnf)")
+                        .build()
+                } else {
+                    original
+                }
+                val response = chain.proceed(request)
+                if (isOsmTile) {
+                    android.util.Log.i("SmartFarmMap", "OSM tile response: HTTP ${response.code}")
+                    if (!response.isSuccessful) {
+                        mapLoadError.value = "مصدر الخرائط رفض طلب الصور (HTTP ${response.code})."
+                        android.util.Log.e("SmartFarmMap", "OSM tile request rejected: HTTP ${response.code}")
+                    }
+                }
+                response
+            }
+            .build()
+    }
     val boundaryPoints = remember { mutableStateListOf<LatLng>() }
     val isDrawing = remember { mutableStateOf(true) }
     val importStatus = remember { mutableStateOf("ارسم الحدود على الخريطة أو استورد ملفاً جاهزاً") }
@@ -425,6 +451,7 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
                 AndroidView(
                     modifier = Modifier.fillMaxSize(),
                     factory = { viewContext ->
+                        HttpRequestUtil.setOkHttpClient(mapHttpClient)
                         MapLibre.getInstance(viewContext)
                         MapView(viewContext).apply {
                             onCreate(Bundle())
