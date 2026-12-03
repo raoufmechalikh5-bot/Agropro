@@ -8,6 +8,7 @@ import com.example.data.local.CustomAgrochemicalEntity
 import com.example.data.local.ExperimentEntity
 import com.example.data.local.FertilizerCalculationEntity
 import com.example.data.local.FarmEntity
+import com.example.data.local.ExperimentRepository
 import com.example.data.local.MeasurementEntity
 import com.example.data.local.PesticideNoteEntity
 import kotlinx.coroutines.flow.first
@@ -208,4 +209,36 @@ class AgriProPersistenceTest {
         assertEquals(1, afterDelete.size)
         assertEquals(id2, afterDelete.single().id)
     }
+    @Test
+    fun treatmentPlanCreationPersistsExperimentAndAllMeasurementsTogether() = runTest {
+        val repository = ExperimentRepository(
+            database = db,
+            experimentDao = db.experimentDao(),
+            measurementDao = db.measurementDao(),
+            diagnosisHistoryDao = db.diagnosisHistoryDao(),
+            pesticideNoteDao = db.pesticideNoteDao(),
+            customAgrochemicalDao = db.customAgrochemicalDao(),
+            prefsRepo = null
+        )
+
+        val experimentId = repository.createTreatmentPlanFromDiagnosis(
+            cropNameAr = "الطماطم",
+            diseaseNameAr = "اللفحة",
+            scientificName = "Phytophthora infestans",
+            activeIngredient = "مادة اختبارية",
+            phiDaysText = "14 يوم",
+            recommendations = listOf("متابعة الأعراض")
+        )
+
+        val experiment = db.experimentDao().getExperimentById(experimentId).first()
+        val measurements = db.measurementDao()
+            .getMeasurementsForExperiment(experimentId).first()
+
+        assertNotNull(experiment)
+        assertEquals("خطة علاج: اللفحة", experiment?.title)
+        assertEquals(2, measurements.size)
+        assertEquals(1, measurements.first().dayNumber)
+        assertEquals(14, measurements.last().dayNumber)
+    }
+
 }
