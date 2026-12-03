@@ -77,6 +77,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import org.maplibre.android.MapLibre
+import org.maplibre.android.WellKnownTileServer
 import org.maplibre.android.module.http.HttpRequestUtil
 import okhttp3.OkHttpClient
 import org.maplibre.android.camera.CameraPosition
@@ -452,7 +453,11 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
                     modifier = Modifier.fillMaxSize(),
                     factory = { viewContext ->
                         // Initialize MapLibre before HttpRequestUtil initializes HttpRequestImpl.
-                        MapLibre.getInstance(viewContext.applicationContext)
+                        MapLibre.getInstance(
+                            viewContext.applicationContext,
+                            null,
+                            WellKnownTileServer.MapLibre
+                        )
                         HttpRequestUtil.setOkHttpClient(mapHttpClient)
                         MapView(viewContext).apply {
                             onCreate(Bundle())
