@@ -235,6 +235,7 @@ fun AgriProApp() {
     val database = remember { AgriProDatabase.getInstance(context) }
     val experimentRepo = remember {
         ExperimentRepository(
+            database = database,
             experimentDao = database.experimentDao(),
             measurementDao = database.measurementDao(),
             diagnosisHistoryDao = database.diagnosisHistoryDao(),
