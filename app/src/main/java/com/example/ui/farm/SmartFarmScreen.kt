@@ -1,6 +1,7 @@
 package com.example.ui.farm
 
 import android.Manifest
+import android.content.Intent
 import android.content.Context
 import android.location.Geocoder
 import android.location.LocationManager
@@ -411,6 +412,20 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+
+            if (com.example.BuildConfig.DEBUG) {
+                OutlinedButton(
+                    onClick = {
+                        context.startActivity(Intent(context, com.example.MapLibreDiagnosticActivity::class.java))
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Icon(Icons.Default.Map, contentDescription = null)
+                    Spacer(modifier = Modifier.size(8.dp))
+                    Text("اختبار محرك الخريطة (تشخيص منفصل)")
+                }
+            }
         }
 
         Button(
