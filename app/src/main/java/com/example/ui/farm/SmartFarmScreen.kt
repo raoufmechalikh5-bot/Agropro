@@ -163,7 +163,6 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val mapViewState = remember { mutableStateOf<MapView?>(null) }
     val mapState = remember { mutableStateOf<MapLibreMap?>(null) }
-    val mapLoadStatus = remember { mutableStateOf("جارٍ تهيئة الخريطة...") }
     val mapLoadError = remember { mutableStateOf("") }
     val boundaryPoints = remember { mutableStateListOf<LatLng>() }
     val isDrawing = remember { mutableStateOf(true) }
@@ -432,12 +431,10 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
                             mapViewState.value = this
                             addOnDidFailLoadingMapListener { errorMessage ->
                                 mapLoadError.value = errorMessage
-                                mapLoadStatus.value = "تعذر تحميل الخريطة. تحقق من الاتصال أو إعدادات مصدر الخرائط."
                                 android.util.Log.e("SmartFarmMap", "MapLibre loading failed: $errorMessage")
                             }
                             addOnDidFinishLoadingStyleListener {
                                 mapLoadError.value = ""
-                                mapLoadStatus.value = "تم تحميل نمط الخريطة."
                             }
                             getMapAsync { map ->
                                 mapState.value = map
@@ -445,7 +442,6 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
                                 try {
                                     map.setStyle(Style.Builder().fromJson(FARM_MAP_STYLE_JSON)) { style ->
                                     mapLoadError.value = ""
-                                    mapLoadStatus.value = "تم تحميل الخريطة الأساسية."
                                     val source = GeoJsonSource(
                                         FARM_BOUNDARY_SOURCE,
                                         FeatureCollection.fromFeatures(emptyList())
@@ -500,7 +496,6 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
                                     }
                                 } catch (error: Exception) {
                                     mapLoadError.value = error.message ?: "حدث خطأ أثناء تهيئة نمط الخريطة."
-                                    mapLoadStatus.value = "تعذر تهيئة الخريطة."
                                     android.util.Log.e("SmartFarmMap", "Map style initialization failed", error)
                                 }
                             }
