@@ -179,6 +179,7 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val mapViewState = remember { mutableStateOf<MapView?>(null) }
     val mapState = remember { mutableStateOf<MapLibreMap?>(null) }
+    val pendingCameraTarget = remember { mutableStateOf<LatLng?>(null) }
     val mapLoadError = remember { mutableStateOf("") }
     val mapTileStatus = remember { mutableStateOf("تهيئة الخريطة...") }
     val mapHttpClient = remember {
@@ -257,22 +258,26 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
                                 .mapNotNull { name -> runCatching { manager.getLastKnownLocation(name) }.getOrNull() }
                                 .maxByOrNull { it.time }
                             if (cached != null) {
-                                mapState.value?.animateCamera(
-                                    CameraUpdateFactory.newLatLngZoom(LatLng(cached.latitude, cached.longitude), 14.0)
-                                )
+                                val target = LatLng(cached.latitude, cached.longitude)
+                                val map = mapState.value
+                                if (map != null) {
+                                    map.animateCamera(CameraUpdateFactory.newLatLngZoom(target, 14.0))
+                                } else {
+                                    pendingCameraTarget.value = target
+                                }
                                 mapSearchStatus.value = "استخدمنا آخر موقع متاح؛ تعذر الحصول على تحديث جديد."
                             } else {
                                 mapSearchStatus.value = "لم يصل موقع من الهاتف. تأكد من تشغيل GPS والاتصال، ثم حاول مجدداً."
                             }
                             return
                         }
+                        val target = LatLng(location.latitude, location.longitude)
                         val map = mapState.value
                         if (map == null) {
-                            mapSearchStatus.value = "الخريطة لم تجهز بعد. انتظر قليلاً ثم أعد المحاولة."
+                            pendingCameraTarget.value = target
+                            mapSearchStatus.value = "تم تحديد موقعك؛ سننتقل إليه فور جاهزية الخريطة."
                         } else {
-                            map.animateCamera(
-                                CameraUpdateFactory.newLatLngZoom(LatLng(location.latitude, location.longitude), 14.0)
-                            )
+                            map.animateCamera(CameraUpdateFactory.newLatLngZoom(target, 14.0))
                             mapSearchStatus.value = "تم تحديد موقعك الحالي والانتقال إليه."
                         }
                     }
@@ -675,7 +680,7 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
                     shape = RoundedCornerShape(8.dp)
                 ) {
                     Text(
-                        text = if (selectedMapLayer.value == "map") "© OpenStreetMap contributors" else "Sentinel-2 · Copernicus/ESA · Microsoft Planetary Computer",
+                        text = if (selectedMapLayer.value == "map") "Imagery © Esri, Maxar, Earthstar Geographics, and the GIS User Community" else "Sentinel-2 · Copernicus/ESA · Microsoft Planetary Computer",
                         modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
