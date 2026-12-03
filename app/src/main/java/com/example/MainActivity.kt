@@ -14,6 +14,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import com.example.ui.AgriProApp
 import org.maplibre.android.MapLibre
+import org.maplibre.android.RenderingEngine
 import org.maplibre.android.WellKnownTileServer
 import com.example.LocaleHelper
 import java.io.File
@@ -112,7 +113,8 @@ class MainActivity : ComponentActivity() {
 
     private fun launchAgroPro() {
         // Initialize MapLibre explicitly before Compose can create any MapView.
-        MapLibre.getInstance(applicationContext, null, WellKnownTileServer.MapLibre)
+        MapLibre.getInstance(applicationContext, null, WellKnownTileServer.MapLibre, RenderingEngine.Type.OPENGL)
+        android.util.Log.i("AgroProMap", "MapLibre rendering backend: ${RenderingEngine.getCurrentType()}")
         configureAppCheck(this, intent)
         enableEdgeToEdge()
         setContent {
