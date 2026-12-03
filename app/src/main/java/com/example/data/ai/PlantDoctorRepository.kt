@@ -104,7 +104,9 @@ class PlantDoctorRepository {
                         conn.doOutput = true
                         conn.setRequestProperty("Content-Type", "application/json")
                         conn.setRequestProperty("Accept", "application/json")
-                        conn.outputStream.use { it.write(wrapperBody.toString().toByteArray(Charsets.UTF_8)) }
+                        conn.outputStream.use {
+                            it.write(wrapperBody.toString().toByteArray(Charsets.UTF_8))
+                        }
 
                         val code = conn.responseCode
                         val responseBody = (if (code in 200..299) conn.inputStream else conn.errorStream)
@@ -142,8 +144,8 @@ class PlantDoctorRepository {
                         val arr = json.optJSONArray("recommendations")
                         val recs = buildList {
                             if (arr != null) for (i in 0 until arr.length()) {
-                                val s = arr.optString(i)
-                                if (s.isNotBlank()) add(s)
+                                val item = arr.optString(i)
+                                if (item.isNotBlank()) add(item)
                             }
                         }
 
@@ -165,55 +167,6 @@ class PlantDoctorRepository {
                     } finally {
                         conn.disconnect()
                     }
-                        val apiMsg = try {
-                            JSONObject(text).getJSONObject("error").getString("message")
-                        } catch (e: Exception) {
-                            "رمز الخطأ $code"
-                        }
-                        lastErrorMsg = "[$modelName]$apiMsg"
-                        continue
-                    }
-
-                    val parts = JSONObject(text).getJSONArray("candidates").getJSONObject(0)
-                        .getJSONObject("content").getJSONArray("parts")
-                    val raw = buildString {
-                        for (i in 0 until parts.length()) {
-                            val part = parts.getJSONObject(i)
-                            if (!part.optBoolean("thought", false)) {
-                                append(part.optString("text"))
-                            }
-                        }
-                    }.trim().removePrefix("```json").removePrefix("```").removeSuffix("```").trim()
-
-                    if (raw.isBlank()) {
-                        lastErrorMsg = "[$modelName] أرجع الخادم رداً فارغاً."
-                        continue
-                    }
-
-                    val json = JSONObject(raw)
-                    val arr = json.optJSONArray("recommendations")
-                    val recs = buildList {
-                        if (arr != null) for (i in 0 until arr.length()) {
-                            val s = arr.optString(i)
-                            if (s.isNotBlank()) add(s)
-                        }
-                    }
-
-                    return@withContext Result.success(
-                        PlantDiagnosisResult(
-                            cropNameAr = json.optString("cropNameAr", "نبات غير محدد"),
-                            diseaseNameAr = json.optString("diseaseNameAr", "تشخيص غير محدد"),
-                            scientificName = json.optString("scientificName", "Unknown species"),
-                            cause = json.optString("cause", "فطري"),
-                            severity = json.optString("severity", "متوسطة"),
-                            confidencePercent = json.optInt("confidencePercent", 85).coerceIn(0, 100),
-                            clarificationNeeded = json.optString("clarificationNeeded", "").trim(),
-                            activeIngredient = json.optString("activeIngredient", "يرجى استشارة مهندس وقاية النبات"),
-                            phiDays = json.optString("phiDays", "حسب بطاقة المبيد"),
-                            summary = json.optString("summary", ""),
-                            recommendations = recs
-                        )
-                    )
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
