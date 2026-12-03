@@ -445,6 +445,8 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
                         val mapOptions = MapLibreMapOptions.createFromAttributes(viewContext)
                             .textureMode(true)
                         MapView(viewContext, mapOptions).apply {
+                            mapTileStatus.value = "تم إنشاء MapView؛ ننتظر تهيئة محرك الخريطة..."
+                            android.util.Log.i("SmartFarmMap", "MapView created; renderer=" + org.maplibre.android.RenderingEngine.getCurrentType())
                             setOnTouchListener { view, event ->
                                 when (event.actionMasked) {
                                     android.view.MotionEvent.ACTION_DOWN,
@@ -456,17 +458,24 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
                                 }
                                 false
                             }
+                            android.util.Log.i("SmartFarmMap", "Calling MapView.onCreate")
                             onCreate(Bundle())
                             mapViewState.value = this
+                            mapTileStatus.value = "تم إنشاء عرض الخريطة؛ نطلب تهيئة كائن الخريطة..."
+                            android.util.Log.i("SmartFarmMap", "MapView.onCreate completed; requesting getMapAsync")
                             addOnDidFailLoadingMapListener { errorMessage ->
                                 mapLoadError.value = errorMessage
+                                mapTileStatus.value = "فشل تحميل موارد الخريطة: " + errorMessage.take(100)
                                 android.util.Log.e("SmartFarmMap", "MapLibre loading failed: $errorMessage")
                             }
                             addOnDidFinishLoadingStyleListener {
                                 mapLoadError.value = ""
                                 mapTileStatus.value = "تم تحميل نمط الخريطة؛ ننتظر صور الأقمار الصناعية..."
+                                android.util.Log.i("SmartFarmMap", "Map style finished loading")
                             }
                             getMapAsync { map ->
+                                android.util.Log.i("SmartFarmMap", "getMapAsync callback received")
+                                mapTileStatus.value = "تم إنشاء كائن الخريطة؛ جارٍ تحميل النمط..."
                                 mapState.value = map
                                 map.uiSettings.isLogoEnabled = false
                                 try {
@@ -526,9 +535,11 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
                                     }
                                 } catch (error: Exception) {
                                     mapLoadError.value = error.message ?: "حدث خطأ أثناء تهيئة نمط الخريطة."
+                                    mapTileStatus.value = "تعذر إعداد نمط الخريطة: " + (error.message ?: "خطأ غير معروف").take(100)
                                     android.util.Log.e("SmartFarmMap", "Map style initialization failed", error)
                                 }
                             }
+                            android.util.Log.i("SmartFarmMap", "getMapAsync request registered")
                         }
                     },
                     update = { }
