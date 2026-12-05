@@ -79,19 +79,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import org.maplibre.android.MapLibre
-import org.maplibre.android.WellKnownTileServer
 import org.maplibre.android.module.http.HttpRequestUtil
 import okhttp3.OkHttpClient
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapLibreMap
-import org.maplibre.android.maps.MapLibreMapOptions
-import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
 import org.maplibre.android.style.layers.CircleLayer
 import org.maplibre.android.style.layers.FillLayer
@@ -154,8 +147,6 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
     val sentinelMetadata = remember { mutableStateOf<SentinelSceneMetadata?>(null) }
     val isSearchingSentinel = remember { mutableStateOf(false) }
     val sentinelRequestId = remember { mutableStateOf(0) }
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
-    val mapViewState = remember { mutableStateOf<MapView?>(null) }
     val mapState = remember { mutableStateOf<MapLibreMap?>(null) }
     val pendingCameraTarget = remember { mutableStateOf<LatLng?>(null) }
     val mapLoadError = remember { mutableStateOf("") }
@@ -194,6 +185,11 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
             }
             .build()
     }
+    // One MapView per composition, created outside AndroidView.factory and driven by
+    // a single lifecycle observer (see FarmMapView.kt).
+    val mapView = rememberManagedMapView(
+        beforeCreate = { HttpRequestUtil.setOkHttpClient(mapHttpClient) }
+    )
     val boundaryPoints = remember { mutableStateListOf<LatLng>() }
     val isDrawing = remember { mutableStateOf(true) }
     val importStatus = remember { mutableStateOf("ارسم الحدود على الخريطة أو استورد ملفاً جاهزاً") }
@@ -320,54 +316,125 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
         }
     }
 
-    DisposableEffect(lifecycle, mapViewState.value) {
-        val mapView = mapViewState.value
-        if (mapView == null) {
-            onDispose { }
-        } else {
-            var mapViewDestroyed = false
-            val observer = LifecycleEventObserver { _, event ->
-                when (event) {
-                    Lifecycle.Event.ON_START -> mapView.onStart()
-                    Lifecycle.Event.ON_RESUME -> mapView.onResume()
-                    Lifecycle.Event.ON_PAUSE -> mapView.onPause()
-                    Lifecycle.Event.ON_STOP -> mapView.onStop()
-                    Lifecycle.Event.ON_DESTROY -> {
-                        if (!mapViewDestroyed) {
-                            mapView.onDestroy()
-                            mapViewDestroyed = true
+    DisposableEffect(mapView) {
+        // Registered once per MapView. MapView clears pending callbacks in onDestroy(),
+        // which FarmMapView's lifecycle effect calls on dispose.
+        mapView.apply {
+            mapTileStatus.value = "تم إنشاء MapView؛ ننتظر تهيئة محرك الخريطة..."
+            android.util.Log.i("SmartFarmMap", "MapView created; renderer=" + org.maplibre.android.RenderingEngine.getCurrentType())
+            setOnTouchListener { view, event ->
+                when (event.actionMasked) {
+                    android.view.MotionEvent.ACTION_DOWN,
+                    android.view.MotionEvent.ACTION_MOVE ->
+                        view.parent?.requestDisallowInterceptTouchEvent(true)
+                    android.view.MotionEvent.ACTION_UP,
+                    android.view.MotionEvent.ACTION_CANCEL ->
+                        view.parent?.requestDisallowInterceptTouchEvent(false)
+                }
+                false
+            }
+            mapTileStatus.value = "تم إنشاء عرض الخريطة؛ نطلب تهيئة كائن الخريطة..."
+            addOnDidFailLoadingMapListener { errorMessage ->
+                mapLoadError.value = errorMessage
+                mapTileStatus.value = "فشل تحميل موارد الخريطة: " + errorMessage.take(100)
+                android.util.Log.e("SmartFarmMap", "MapLibre loading failed: $errorMessage")
+            }
+            addOnDidFinishLoadingStyleListener {
+                mapLoadError.value = ""
+                mapTileStatus.value = "تم تحميل نمط OpenFreeMap؛ ننتظر بيانات الطرق والأماكن..."
+                pendingCameraTarget.value?.let { target ->
+                    mapState.value?.animateCamera(CameraUpdateFactory.newLatLngZoom(target, 14.0))
+                    pendingCameraTarget.value = null
+                    mapSearchStatus.value = "تم الانتقال إلى الموقع الذي حددته."
+                }
+                android.util.Log.i("SmartFarmMap", "OpenFreeMap style finished loading")
+            }
+            getMapAsync { map ->
+                android.util.Log.i("SmartFarmMap", "getMapAsync callback received")
+                mapTileStatus.value = "تم إنشاء كائن الخريطة؛ جارٍ تحميل النمط..."
+                mapState.value = map
+                map.uiSettings.isLogoEnabled = false
+                try {
+                    map.setStyle(Style.Builder().fromUri(FARM_OPENFREEMAP_STYLE_URI)) { style ->
+                        mapLoadError.value = ""
+                        mapTileStatus.value = "تم تحميل خريطة الطرق؛ جارٍ تجهيز طبقة الأقمار الصناعية..."
+                        val esriTiles = TileSet(
+                            "2.0.0",
+                            "https://services.arcgisonline.com/arcgis/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
+                        ).apply {
+                            attribution = "Imagery © Esri, Maxar, Earthstar Geographics, and the GIS User Community"
+                        }
+                        style.addSource(RasterSource(FARM_ESRI_SOURCE, esriTiles, 256))
+                        val esriLayer = RasterLayer(FARM_ESRI_LAYER, FARM_ESRI_SOURCE)
+                            .withProperties(visibility("none"))
+                        addRasterLayerBelowLabels(style, esriLayer)
+                        esriLayerState.value = esriLayer
+                        val source = GeoJsonSource(
+                            FARM_BOUNDARY_SOURCE,
+                            FeatureCollection.fromFeatures(emptyList())
+                        )
+                        style.addSource(source)
+                        style.addLayer(
+                            FillLayer("farm-boundary-fill", FARM_BOUNDARY_SOURCE).withProperties(
+                                fillColor("#43A047"),
+                                fillOpacity(0.24f)
+                            )
+                        )
+                        style.addLayer(
+                            LineLayer("farm-boundary-line", FARM_BOUNDARY_SOURCE).withProperties(
+                                lineColor("#1B5E20"),
+                                lineWidth(3f)
+                            )
+                        )
+                        style.addLayer(
+                            CircleLayer("farm-boundary-points", FARM_BOUNDARY_SOURCE).withProperties(
+                                circleColor("#1B5E20"),
+                                circleRadius(6f),
+                                circleStrokeColor("#FFFFFF"),
+                                circleStrokeWidth(2f)
+                            )
+                        )
+                        // Reapply saved/imported points after the asynchronous style is ready.
+                        val restoredPoints = boundaryPoints.toList()
+                        updateFarmBoundary(map, restoredPoints)
+                        if (restoredPoints.size >= 3) {
+                            val bounds = org.maplibre.android.geometry.LatLngBounds.Builder()
+                            restoredPoints.forEach { bounds.include(it) }
+                            map.moveCamera(
+                                CameraUpdateFactory.newLatLngBounds(bounds.build(), 48)
+                            )
+                        } else {
+                            map.cameraPosition = CameraPosition.Builder()
+                                .target(LatLng(28.0, 2.6))
+                                .zoom(4.2)
+                                .build()
+                        }
+                        pendingCameraTarget.value?.let { target ->
+                            map.animateCamera(CameraUpdateFactory.newLatLngZoom(target, 14.0))
+                            pendingCameraTarget.value = null
+                            mapSearchStatus.value = "تم الانتقال إلى الموقع الذي حددته."
+                        }
+                        map.addOnMapClickListener { coordinate ->
+                            if (isDrawing.value) {
+                                clearSentinelAnalysis()
+                                boundaryPoints.add(coordinate)
+                                boundarySource.value = "رسم على الخريطة"
+                                updateFarmBoundary(map, boundaryPoints.toList())
+                                true
+                            } else {
+                                false
+                            }
                         }
                     }
-                    else -> Unit
+                } catch (error: Exception) {
+                    mapLoadError.value = error.message ?: "حدث خطأ أثناء تهيئة نمط الخريطة."
+                    mapTileStatus.value = "تعذر إعداد نمط الخريطة: " + (error.message ?: "خطأ غير معروف").take(100)
+                    android.util.Log.e("SmartFarmMap", "Map style initialization failed", error)
                 }
             }
-            // LifecycleRegistry synchronizes a newly added observer with the owner's
-            // current state and dispatches the required ON_CREATE/ON_START/ON_RESUME
-            // events. Do not call MapView.onStart()/onResume() manually here: doing so
-            // duplicates the lifecycle callbacks when AndroidView is created while
-            // the host is already STARTED or RESUMED.
-            lifecycle.addObserver(observer)
-            android.util.Log.i(
-                "SmartFarmMap",
-                "MapView lifecycle observer attached at state: ${lifecycle.currentState}"
-            )
-
-            onDispose {
-                lifecycle.removeObserver(observer)
-                if (!mapViewDestroyed) {
-                    if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
-                        mapView.onPause()
-                    }
-                    if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
-                        mapView.onStop()
-                    }
-                    mapView.onDestroy()
-                    mapViewDestroyed = true
-                }
-                mapViewState.value = null
-                mapState.value = null
-            }
+            android.util.Log.i("SmartFarmMap", "getMapAsync request registered")
         }
+        onDispose { mapState.value = null }
     }
 
     Column(
@@ -418,132 +485,7 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
             Box(modifier = Modifier.fillMaxSize()) {
                 AndroidView(
                     modifier = Modifier.fillMaxSize(),
-                    factory = { viewContext ->
-                        // MainActivity initializes MapLibre before Compose creates this view.
-                        // Configure raster requests before constructing MapView.
-                        HttpRequestUtil.setOkHttpClient(mapHttpClient)
-                        // Match the working native diagnostic Activity exactly:
-                        // use MapView's default surface renderer instead of TextureView mode.
-                        MapView(viewContext).apply {
-                            mapTileStatus.value = "تم إنشاء MapView؛ ننتظر تهيئة محرك الخريطة..."
-                            android.util.Log.i("SmartFarmMap", "MapView created; renderer=" + org.maplibre.android.RenderingEngine.getCurrentType())
-                            setOnTouchListener { view, event ->
-                                when (event.actionMasked) {
-                                    android.view.MotionEvent.ACTION_DOWN,
-                                    android.view.MotionEvent.ACTION_MOVE ->
-                                        view.parent?.requestDisallowInterceptTouchEvent(true)
-                                    android.view.MotionEvent.ACTION_UP,
-                                    android.view.MotionEvent.ACTION_CANCEL ->
-                                        view.parent?.requestDisallowInterceptTouchEvent(false)
-                                }
-                                false
-                            }
-                            android.util.Log.i("SmartFarmMap", "Calling MapView.onCreate")
-                            onCreate(Bundle())
-                            mapViewState.value = this
-                            mapTileStatus.value = "تم إنشاء عرض الخريطة؛ نطلب تهيئة كائن الخريطة..."
-                            android.util.Log.i("SmartFarmMap", "MapView.onCreate completed; requesting getMapAsync")
-                            addOnDidFailLoadingMapListener { errorMessage ->
-                                mapLoadError.value = errorMessage
-                                mapTileStatus.value = "فشل تحميل موارد الخريطة: " + errorMessage.take(100)
-                                android.util.Log.e("SmartFarmMap", "MapLibre loading failed: $errorMessage")
-                            }
-                            addOnDidFinishLoadingStyleListener {
-                                mapLoadError.value = ""
-                                mapTileStatus.value = "تم تحميل نمط OpenFreeMap؛ ننتظر بيانات الطرق والأماكن..."
-                                pendingCameraTarget.value?.let { target ->
-                                    mapState.value?.animateCamera(CameraUpdateFactory.newLatLngZoom(target, 14.0))
-                                    pendingCameraTarget.value = null
-                                    mapSearchStatus.value = "تم الانتقال إلى الموقع الذي حددته."
-                                }
-                                android.util.Log.i("SmartFarmMap", "OpenFreeMap style finished loading")
-                            }
-                            getMapAsync { map ->
-                                android.util.Log.i("SmartFarmMap", "getMapAsync callback received")
-                                mapTileStatus.value = "تم إنشاء كائن الخريطة؛ جارٍ تحميل النمط..."
-                                mapState.value = map
-                                map.uiSettings.isLogoEnabled = false
-                                try {
-                                    map.setStyle(Style.Builder().fromUri(FARM_OPENFREEMAP_STYLE_URI)) { style ->
-                                    mapLoadError.value = ""
-                                    mapTileStatus.value = "تم تحميل خريطة الطرق؛ جارٍ تجهيز طبقة الأقمار الصناعية..."
-                                    val esriTiles = TileSet(
-                                        "2.0.0",
-                                        "https://services.arcgisonline.com/arcgis/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
-                                    ).apply {
-                                        attribution = "Imagery © Esri, Maxar, Earthstar Geographics, and the GIS User Community"
-                                    }
-                                    style.addSource(RasterSource(FARM_ESRI_SOURCE, esriTiles, 256))
-                                    val esriLayer = RasterLayer(FARM_ESRI_LAYER, FARM_ESRI_SOURCE)
-                                        .withProperties(visibility("none"))
-                                    addRasterLayerBelowLabels(style, esriLayer)
-                                    esriLayerState.value = esriLayer
-                                    val source = GeoJsonSource(
-                                        FARM_BOUNDARY_SOURCE,
-                                        FeatureCollection.fromFeatures(emptyList())
-                                    )
-                                    style.addSource(source)
-                                    style.addLayer(
-                                        FillLayer("farm-boundary-fill", FARM_BOUNDARY_SOURCE).withProperties(
-                                            fillColor("#43A047"),
-                                            fillOpacity(0.24f)
-                                        )
-                                    )
-                                    style.addLayer(
-                                        LineLayer("farm-boundary-line", FARM_BOUNDARY_SOURCE).withProperties(
-                                            lineColor("#1B5E20"),
-                                            lineWidth(3f)
-                                        )
-                                    )
-                                    style.addLayer(
-                                        CircleLayer("farm-boundary-points", FARM_BOUNDARY_SOURCE).withProperties(
-                                            circleColor("#1B5E20"),
-                                            circleRadius(6f),
-                                            circleStrokeColor("#FFFFFF"),
-                                            circleStrokeWidth(2f)
-                                        )
-                                    )
-                                    // Reapply saved/imported points after the asynchronous style is ready.
-                                    val restoredPoints = boundaryPoints.toList()
-                                    updateFarmBoundary(map, restoredPoints)
-                                    if (restoredPoints.size >= 3) {
-                                        val bounds = org.maplibre.android.geometry.LatLngBounds.Builder()
-                                        restoredPoints.forEach { bounds.include(it) }
-                                        map.moveCamera(
-                                            CameraUpdateFactory.newLatLngBounds(bounds.build(), 48)
-                                        )
-                                    } else {
-                                        map.cameraPosition = CameraPosition.Builder()
-                                            .target(LatLng(28.0, 2.6))
-                                            .zoom(4.2)
-                                            .build()
-                                    }
-                                    pendingCameraTarget.value?.let { target ->
-                                        map.animateCamera(CameraUpdateFactory.newLatLngZoom(target, 14.0))
-                                        pendingCameraTarget.value = null
-                                        mapSearchStatus.value = "تم الانتقال إلى الموقع الذي حددته."
-                                    }
-                                    map.addOnMapClickListener { coordinate ->
-                                        if (isDrawing.value) {
-                                            clearSentinelAnalysis()
-                                            boundaryPoints.add(coordinate)
-                                            boundarySource.value = "رسم على الخريطة"
-                                            updateFarmBoundary(map, boundaryPoints.toList())
-                                            true
-                                        } else {
-                                            false
-                                        }
-                                    }
-                                    }
-                                } catch (error: Exception) {
-                                    mapLoadError.value = error.message ?: "حدث خطأ أثناء تهيئة نمط الخريطة."
-                                    mapTileStatus.value = "تعذر إعداد نمط الخريطة: " + (error.message ?: "خطأ غير معروف").take(100)
-                                    android.util.Log.e("SmartFarmMap", "Map style initialization failed", error)
-                                }
-                            }
-                            android.util.Log.i("SmartFarmMap", "getMapAsync request registered")
-                        }
-                    },
+                    factory = { mapView },
                     update = { }
                 )
 
