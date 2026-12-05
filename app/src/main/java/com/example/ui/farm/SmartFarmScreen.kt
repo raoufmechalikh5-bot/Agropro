@@ -19,19 +19,28 @@ import org.maplibre.android.style.sources.TileSet
 import org.maplibre.android.style.sources.RasterSource
 import org.maplibre.android.style.layers.PropertyFactory.visibility
 import org.maplibre.android.style.layers.RasterLayer
+import org.maplibre.android.style.layers.SymbolLayer
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import org.json.JSONArray
 import org.json.JSONObject
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Map
+import androidx.compose.material.icons.filled.Eco
+import androidx.compose.material.icons.filled.FileOpen
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.foundation.background
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -72,25 +81,20 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import org.maplibre.android.MapLibre
-import org.maplibre.android.WellKnownTileServer
 import org.maplibre.android.module.http.HttpRequestUtil
 import okhttp3.OkHttpClient
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapLibreMap
-import org.maplibre.android.maps.MapLibreMapOptions
-import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
 import org.maplibre.android.style.layers.CircleLayer
 import org.maplibre.android.style.layers.FillLayer
@@ -110,32 +114,9 @@ import org.maplibre.geojson.LineString
 import org.maplibre.geojson.Point
 import org.maplibre.geojson.Polygon
 
-private const val FARM_MAP_STYLE_JSON = """{
-    "version": 8,
-    "name": "AgroPro Satellite Basemap",
-    "sources": {
-        "agropro-esri-imagery": {
-            "type": "raster",
-            "tiles": ["https://services.arcgisonline.com/arcgis/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"],
-            "tileSize": 256,
-            "attribution": "Imagery © Esri, Maxar, Earthstar Geographics, and the GIS User Community"
-        }
-    },
-    "layers": [
-        {
-            "id": "agropro-map-background",
-            "type": "background",
-            "paint": {
-                "background-color": "#24352B"
-            }
-        },
-        {
-            "id": "agropro-esri-imagery-base",
-            "type": "raster",
-            "source": "agropro-esri-imagery"
-        }
-    ]
-}"""
+private const val FARM_OPENFREEMAP_STYLE_URI = "https://tiles.openfreemap.org/styles/liberty"
+private const val FARM_ESRI_SOURCE = "agropro-esri-imagery"
+private const val FARM_ESRI_LAYER = "agropro-esri-imagery-base"
 private const val FARM_BOUNDARY_SOURCE = "farm-boundary-source"
 private const val FARM_SATELLITE_SOURCE = "farm-satellite-source"
 private const val FARM_SATELLITE_LAYER = "farm-satellite-layer"
@@ -151,14 +132,15 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
     val savedFarms = farmDao.getAllFarms().collectAsState(initial = emptyList()).value
     val scope = rememberCoroutineScope()
     val smartFarmScrollState = rememberScrollState()
-    val mapBringIntoViewRequester = remember { BringIntoViewRequester() }
+    val selectedFarmSection = remember { mutableStateOf("map") }
     val farmName = remember { mutableStateOf("") }
     val placeQuery = remember { mutableStateOf("") }
     val mapSearchStatus = remember { mutableStateOf("") }
     val farmCropName = remember { mutableStateOf("") }
     val editingFarmId = remember { mutableStateOf<Long?>(null) }
     val boundarySource = remember { mutableStateOf("رسم على الخريطة") }
-    val selectedMapLayer = remember { mutableStateOf("map") }
+    val selectedBaseMap = remember { mutableStateOf("map") }
+    val selectedMapLayer = remember { mutableStateOf("none") }
     val rgbLayerState = remember { mutableStateOf<RasterLayer?>(null) }
     val ndviLayerState = remember { mutableStateOf<RasterLayer?>(null) }
     val ndmiLayerState = remember { mutableStateOf<RasterLayer?>(null) }
@@ -176,55 +158,91 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
     val sentinelMetadata = remember { mutableStateOf<SentinelSceneMetadata?>(null) }
     val isSearchingSentinel = remember { mutableStateOf(false) }
     val sentinelRequestId = remember { mutableStateOf(0) }
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
-    val mapViewState = remember { mutableStateOf<MapView?>(null) }
+    val sentinelTileReceived = remember { mutableStateOf(false) }
     val mapState = remember { mutableStateOf<MapLibreMap?>(null) }
     val pendingCameraTarget = remember { mutableStateOf<LatLng?>(null) }
     val mapLoadError = remember { mutableStateOf("") }
-    val mapTileStatus = remember { mutableStateOf("تهيئة الخريطة...") }
+    val mapTileStatus = remember { mutableStateOf("جارٍ تحميل خريطة الطرق...") }
+    val esriLayerState = remember { mutableStateOf<RasterLayer?>(null) }
     val mapHttpClient = remember {
         OkHttpClient.Builder()
             .addInterceptor { chain ->
                 val original = chain.request()
-                val isBaseMapTile = original.url.host == "services.arcgisonline.com"
-                val request = if (isBaseMapTile) {
+                val host = original.url.host
+                val isEsri = host == "services.arcgisonline.com"
+                val isOpenFreeMap = host == "tiles.openfreemap.org"
+                val isPlanetaryComputer = host == "planetarycomputer.microsoft.com"
+                val request = if (isEsri || isOpenFreeMap || isPlanetaryComputer) {
                     original.newBuilder()
                         .header("User-Agent", "AgroPro Android/1.0 (com.aistudio.applet.zhvnnf)")
                         .build()
-                } else {
-                    original
-                }
+                } else original
                 val response = chain.proceed(request)
-                if (isBaseMapTile) {
-                    android.util.Log.i("SmartFarmMap", "Esri basemap tile response: HTTP ${response.code}")
-                    Handler(Looper.getMainLooper()).post {
-                        mapTileStatus.value = if (response.isSuccessful) {
-                            "وصلت صور الخريطة من الخادم بنجاح (HTTP ${response.code})"
-                        } else {
-                            "فشل تحميل صور الخريطة (HTTP ${response.code})"
-                        }
-                        if (!response.isSuccessful) {
-                            mapLoadError.value = "تعذر تحميل صور الخريطة من Esri (HTTP ${response.code})."
-                        }
+                if (isEsri || isOpenFreeMap || isPlanetaryComputer) {
+                    val provider = when {
+                        isEsri -> "Esri"
+                        isOpenFreeMap -> "OpenFreeMap"
+                        else -> "Sentinel/Planetary Computer"
+                    }
+                    val resource = when {
+                        original.url.encodedPath.contains("/styles/") -> "style"
+                        original.url.encodedPath.endsWith(".pbf") -> "vector tiles"
+                        original.url.encodedPath.contains("/item/tiles/") -> "Sentinel raster tile"
+                        else -> "map resources"
                     }
                     if (!response.isSuccessful) {
-                        android.util.Log.e("SmartFarmMap", "Esri basemap tile rejected: HTTP ${response.code}")
+                        val message = "$provider $resource failed: HTTP ${response.code}, path=${original.url.encodedPath}"
+                        if (isPlanetaryComputer && response.code == 404) {
+                            // Tiles outside an individual scene footprint can legitimately be empty.
+                            android.util.Log.w("SmartFarmMap", message)
+                        } else {
+                            android.util.Log.e("SmartFarmMap", message)
+                            Handler(Looper.getMainLooper()).post {
+                                if (isPlanetaryComputer && original.url.encodedPath.contains("/item/tiles/")) {
+                                    sentinelStatus.value = "تعذر تحميل طبقة Sentinel-2 (HTTP ${response.code})."
+                                } else {
+                                    mapTileStatus.value = "$provider $resource: HTTP ${response.code} — فشل الطلب"
+                                    mapLoadError.value = "تعذر تحميل موارد $provider (HTTP ${response.code})."
+                                }
+                            }
+                        }
+                    } else if (isPlanetaryComputer &&
+                        original.url.encodedPath.contains("/item/tiles/")) {
+                        val contentType = response.header("Content-Type").orEmpty()
+                        if (contentType.startsWith("image/")) {
+                            Handler(Looper.getMainLooper()).post {
+                                if (!sentinelTileReceived.value) {
+                                    sentinelTileReceived.value = true
+                                    sentinelStatus.value = "تم استلام صور Sentinel-2 من الخدمة وبدأ عرض الطبقة."
+                                }
+                            }
+                        }
+                    } else if (isOpenFreeMap && original.url.encodedPath.contains("/styles/")) {
+                        Handler(Looper.getMainLooper()).post {
+                            mapTileStatus.value = "تم تحميل نمط خريطة الطرق بنجاح."
+                        }
                     }
                 }
                 response
             }
             .build()
     }
+    // One MapView per composition, created outside AndroidView.factory and driven by
+    // a single lifecycle observer (see FarmMapView.kt).
+    val mapView = rememberManagedMapView(
+        beforeCreate = { HttpRequestUtil.setOkHttpClient(mapHttpClient) }
+    )
     val boundaryPoints = remember { mutableStateListOf<LatLng>() }
     val isDrawing = remember { mutableStateOf(true) }
     val importStatus = remember { mutableStateOf("ارسم الحدود على الخريطة أو استورد ملفاً جاهزاً") }
     val clearSentinelAnalysis = {
         sentinelRequestId.value += 1
         isSearchingSentinel.value = false
+        sentinelTileReceived.value = false
         rgbLayerState.value?.setProperties(visibility("none"))
         ndviLayerState.value?.setProperties(visibility("none"))
         ndmiLayerState.value?.setProperties(visibility("none"))
-        selectedMapLayer.value = "map"
+        selectedMapLayer.value = "none"
         sentinelMetadata.value = null
         ndviMean.value = null
         ndmiMean.value = null
@@ -341,54 +359,125 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
         }
     }
 
-    DisposableEffect(lifecycle, mapViewState.value) {
-        val mapView = mapViewState.value
-        if (mapView == null) {
-            onDispose { }
-        } else {
-            var mapViewDestroyed = false
-            val observer = LifecycleEventObserver { _, event ->
-                when (event) {
-                    Lifecycle.Event.ON_START -> mapView.onStart()
-                    Lifecycle.Event.ON_RESUME -> mapView.onResume()
-                    Lifecycle.Event.ON_PAUSE -> mapView.onPause()
-                    Lifecycle.Event.ON_STOP -> mapView.onStop()
-                    Lifecycle.Event.ON_DESTROY -> {
-                        if (!mapViewDestroyed) {
-                            mapView.onDestroy()
-                            mapViewDestroyed = true
+    DisposableEffect(mapView) {
+        // Registered once per MapView. MapView clears pending callbacks in onDestroy(),
+        // which FarmMapView's lifecycle effect calls on dispose.
+        mapView.apply {
+            mapTileStatus.value = "تم إنشاء MapView؛ ننتظر تهيئة محرك الخريطة..."
+            android.util.Log.i("SmartFarmMap", "MapView created; renderer=" + org.maplibre.android.RenderingEngine.getCurrentType())
+            setOnTouchListener { view, event ->
+                when (event.actionMasked) {
+                    android.view.MotionEvent.ACTION_DOWN,
+                    android.view.MotionEvent.ACTION_MOVE ->
+                        view.parent?.requestDisallowInterceptTouchEvent(true)
+                    android.view.MotionEvent.ACTION_UP,
+                    android.view.MotionEvent.ACTION_CANCEL ->
+                        view.parent?.requestDisallowInterceptTouchEvent(false)
+                }
+                false
+            }
+            mapTileStatus.value = "تم إنشاء عرض الخريطة؛ نطلب تهيئة كائن الخريطة..."
+            addOnDidFailLoadingMapListener { errorMessage ->
+                mapLoadError.value = errorMessage
+                mapTileStatus.value = "فشل تحميل موارد الخريطة: " + errorMessage.take(100)
+                android.util.Log.e("SmartFarmMap", "MapLibre loading failed: $errorMessage")
+            }
+            addOnDidFinishLoadingStyleListener {
+                mapLoadError.value = ""
+                mapTileStatus.value = "تم تحميل نمط OpenFreeMap؛ ننتظر بيانات الطرق والأماكن..."
+                pendingCameraTarget.value?.let { target ->
+                    mapState.value?.animateCamera(CameraUpdateFactory.newLatLngZoom(target, 14.0))
+                    pendingCameraTarget.value = null
+                    mapSearchStatus.value = "تم الانتقال إلى الموقع الذي حددته."
+                }
+                android.util.Log.i("SmartFarmMap", "OpenFreeMap style finished loading")
+            }
+            getMapAsync { map ->
+                android.util.Log.i("SmartFarmMap", "getMapAsync callback received")
+                mapTileStatus.value = "تم إنشاء كائن الخريطة؛ جارٍ تحميل النمط..."
+                mapState.value = map
+                map.uiSettings.isLogoEnabled = false
+                try {
+                    map.setStyle(Style.Builder().fromUri(FARM_OPENFREEMAP_STYLE_URI)) { style ->
+                        mapLoadError.value = ""
+                        mapTileStatus.value = "تم تحميل خريطة الطرق؛ جارٍ تجهيز طبقة الأقمار الصناعية..."
+                        val esriTiles = TileSet(
+                            "2.0.0",
+                            "https://services.arcgisonline.com/arcgis/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
+                        ).apply {
+                            attribution = "Imagery © Esri, Maxar, Earthstar Geographics, and the GIS User Community"
+                        }
+                        style.addSource(RasterSource(FARM_ESRI_SOURCE, esriTiles, 256))
+                        val esriLayer = RasterLayer(FARM_ESRI_LAYER, FARM_ESRI_SOURCE)
+                            .withProperties(visibility("none"))
+                        addRasterLayerBelowLabels(style, esriLayer)
+                        esriLayerState.value = esriLayer
+                        val source = GeoJsonSource(
+                            FARM_BOUNDARY_SOURCE,
+                            FeatureCollection.fromFeatures(emptyList())
+                        )
+                        style.addSource(source)
+                        style.addLayer(
+                            FillLayer("farm-boundary-fill", FARM_BOUNDARY_SOURCE).withProperties(
+                                fillColor("#43A047"),
+                                fillOpacity(0.24f)
+                            )
+                        )
+                        style.addLayer(
+                            LineLayer("farm-boundary-line", FARM_BOUNDARY_SOURCE).withProperties(
+                                lineColor("#1B5E20"),
+                                lineWidth(3f)
+                            )
+                        )
+                        style.addLayer(
+                            CircleLayer("farm-boundary-points", FARM_BOUNDARY_SOURCE).withProperties(
+                                circleColor("#1B5E20"),
+                                circleRadius(6f),
+                                circleStrokeColor("#FFFFFF"),
+                                circleStrokeWidth(2f)
+                            )
+                        )
+                        // Reapply saved/imported points after the asynchronous style is ready.
+                        val restoredPoints = boundaryPoints.toList()
+                        updateFarmBoundary(map, restoredPoints)
+                        if (restoredPoints.size >= 3) {
+                            val bounds = org.maplibre.android.geometry.LatLngBounds.Builder()
+                            restoredPoints.forEach { bounds.include(it) }
+                            map.moveCamera(
+                                CameraUpdateFactory.newLatLngBounds(bounds.build(), 48)
+                            )
+                        } else {
+                            map.cameraPosition = CameraPosition.Builder()
+                                .target(LatLng(28.0, 2.6))
+                                .zoom(4.2)
+                                .build()
+                        }
+                        pendingCameraTarget.value?.let { target ->
+                            map.animateCamera(CameraUpdateFactory.newLatLngZoom(target, 14.0))
+                            pendingCameraTarget.value = null
+                            mapSearchStatus.value = "تم الانتقال إلى الموقع الذي حددته."
+                        }
+                        map.addOnMapClickListener { coordinate ->
+                            if (isDrawing.value) {
+                                clearSentinelAnalysis()
+                                boundaryPoints.add(coordinate)
+                                boundarySource.value = "رسم على الخريطة"
+                                updateFarmBoundary(map, boundaryPoints.toList())
+                                true
+                            } else {
+                                false
+                            }
                         }
                     }
-                    else -> Unit
+                } catch (error: Exception) {
+                    mapLoadError.value = error.message ?: "حدث خطأ أثناء تهيئة نمط الخريطة."
+                    mapTileStatus.value = "تعذر إعداد نمط الخريطة: " + (error.message ?: "خطأ غير معروف").take(100)
+                    android.util.Log.e("SmartFarmMap", "Map style initialization failed", error)
                 }
             }
-            lifecycle.addObserver(observer)
-
-            // AndroidView can be created after the host has already reached RESUMED.
-            // In that case the observer will not receive the earlier CREATE/START/RESUME events.
-            if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
-                mapView.onStart()
-            }
-            if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
-                mapView.onResume()
-            }
-
-            onDispose {
-                lifecycle.removeObserver(observer)
-                if (!mapViewDestroyed) {
-                    if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
-                        mapView.onPause()
-                    }
-                    if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
-                        mapView.onStop()
-                    }
-                    mapView.onDestroy()
-                    mapViewDestroyed = true
-                }
-                mapViewState.value = null
-                mapState.value = null
-            }
+            android.util.Log.i("SmartFarmMap", "getMapAsync request registered")
         }
+        onDispose { mapState.value = null }
     }
 
     Column(
@@ -399,149 +488,162 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
             .padding(start = 16.dp, top = 14.dp, end = 16.dp, bottom = 36.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            Text(
-                text = "مزرعتي الذكية",
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onBackground
-            )
-            Text(
-                text = "ابحث عن موقع أرضك أو استخدم موقعك الحالي، ثم ارسم حدودها مباشرة على الخريطة.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            color = Color(0xFF075B36),
+            shape = RoundedCornerShape(22.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 17.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("مزرعتي الذكية", style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.ExtraBold, color = Color.White)
+                    Text("AgroPro · إدارة وتحليل الأراضي", style = MaterialTheme.typography.labelLarge,
+                        color = Color(0xFFB9E86A))
+                }
+                Icon(Icons.Default.Eco, contentDescription = null, tint = Color(0xFF9BDB42),
+                    modifier = Modifier.size(46.dp))
+            }
         }
 
-        Button(
-            onClick = {
-                scope.launch {
-                    mapBringIntoViewRequester.bringIntoView()
-                }
-            },
+        val mapTabSelected = selectedFarmSection.value == "map"
+        val analysisTabSelected = selectedFarmSection.value == "analysis"
+        val farmsTabSelected = selectedFarmSection.value == "farms"
+        val mapTabWeight = animateFloatAsState(if (mapTabSelected) 1.65f else 0.85f, spring(dampingRatio = 0.82f, stiffness = 420f), label = "farm_map_tab_width")
+        val analysisTabWeight = animateFloatAsState(if (analysisTabSelected) 1.65f else 0.85f, spring(dampingRatio = 0.82f, stiffness = 420f), label = "farm_analysis_tab_width")
+        val farmsTabWeight = animateFloatAsState(if (farmsTabSelected) 1.65f else 0.85f, spring(dampingRatio = 0.82f, stiffness = 420f), label = "farm_farms_tab_width")
+        Row(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(16.dp)
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Icon(Icons.Default.Map, contentDescription = null)
-            Spacer(modifier = Modifier.size(8.dp))
-            Text("افتح الخريطة وحدد أرضك")
+            listOf("map" to "الخريطة", "analysis" to "التحليل", "farms" to "المزارع").forEach { (tab, label) ->
+                val selected = selectedFarmSection.value == tab
+                val tabIcon = when (tab) {
+                    "map" -> Icons.Default.Map
+                    "analysis" -> Icons.Default.Eco
+                    else -> Icons.Default.FileOpen
+                }
+                val tabWeight = when (tab) {
+                    "map" -> mapTabWeight.value
+                    "analysis" -> analysisTabWeight.value
+                    else -> farmsTabWeight.value
+                }
+                Surface(
+                    modifier = Modifier.weight(tabWeight).height(62.dp).clip(RoundedCornerShape(20.dp))
+                        .clickable { selectedFarmSection.value = tab },
+                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerLow,
+                    shape = RoundedCornerShape(20.dp),
+                    border = BorderStroke(1.dp, if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        Icon(
+                            tabIcon,
+                            contentDescription = label,
+                            tint = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(23.dp)
+                        )
+                        AnimatedVisibility(
+                            visible = selected,
+                            enter = fadeIn(spring()) + expandHorizontally(spring()),
+                            exit = fadeOut(spring()) + shrinkHorizontally(spring())
+                        ) {
+                            Text(
+                                text = label,
+                                modifier = Modifier.padding(start = 7.dp),
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onPrimary,
+                                style = MaterialTheme.typography.titleSmall,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        if (selectedFarmSection.value == "map") {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            listOf("map" to "خريطة عادية", "satellite" to "صور الأقمار الصناعية").forEach { (mode, label) ->
+                Surface(
+                    modifier = Modifier.weight(1f).height(46.dp).clickable {
+                        selectedBaseMap.value = mode
+                        esriLayerState.value?.setProperties(visibility(if (mode == "satellite") "visible" else "none"))
+                        rgbLayerState.value?.setProperties(visibility("none"))
+                        ndviLayerState.value?.setProperties(visibility("none"))
+                        ndmiLayerState.value?.setProperties(visibility("none"))
+                    },
+                    color = if (selectedBaseMap.value == mode) Color(0xFFDDF2E3) else MaterialTheme.colorScheme.surface,
+                    shape = RoundedCornerShape(16.dp),
+                    tonalElevation = 1.dp
+                ) {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                        Text(label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold,
+                            color = if (selectedBaseMap.value == mode) Color(0xFF08763D) else MaterialTheme.colorScheme.onSurface)
+                    }
+                }
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            listOf("ndmi" to "NDMI\nرطوبة الغطاء", "ndvi" to "NDVI\nصحة النبات", "rgb" to "RGB\nصورة طبيعية").forEach { (mode, label) ->
+                Surface(
+                    modifier = Modifier.weight(1f).height(58.dp).clickable {
+                        selectedMapLayer.value = mode
+                        rgbLayerState.value?.setProperties(visibility(if (mode == "rgb") "visible" else "none"))
+                        ndviLayerState.value?.setProperties(visibility(if (mode == "ndvi") "visible" else "none"))
+                        ndmiLayerState.value?.setProperties(visibility(if (mode == "ndmi") "visible" else "none"))
+                    },
+                    color = when {
+                        selectedMapLayer.value != mode -> MaterialTheme.colorScheme.surface
+                        mode == "ndmi" -> Color(0xFF1266C5)
+                        mode == "ndvi" -> Color(0xFF269B43)
+                        else -> Color(0xFF294765)
+                    },
+                    shape = RoundedCornerShape(16.dp),
+                    tonalElevation = 1.dp
+                ) {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                        Text(label, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold,
+                            color = if (selectedMapLayer.value == mode) Color.White else MaterialTheme.colorScheme.onSurface,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                    }
+                }
+            }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("خريطة المزرعة", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text("اختر الطبقة لعرضها", style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
 
         Card(
             modifier = Modifier
                 .fillMaxWidth()
-                .bringIntoViewRequester(mapBringIntoViewRequester)
-                .height(520.dp),
+                .height(430.dp),
             shape = RoundedCornerShape(24.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
                 AndroidView(
                     modifier = Modifier.fillMaxSize(),
-                    factory = { viewContext ->
-                        // MainActivity initializes MapLibre before Compose creates this view.
-                        // Configure raster requests before constructing MapView.
-                        HttpRequestUtil.setOkHttpClient(mapHttpClient)
-                        val mapOptions = MapLibreMapOptions.createFromAttributes(viewContext)
-                            .textureMode(true)
-                        MapView(viewContext, mapOptions).apply {
-                            mapTileStatus.value = "تم إنشاء MapView؛ ننتظر تهيئة محرك الخريطة..."
-                            android.util.Log.i("SmartFarmMap", "MapView created; renderer=" + org.maplibre.android.RenderingEngine.getCurrentType())
-                            setOnTouchListener { view, event ->
-                                when (event.actionMasked) {
-                                    android.view.MotionEvent.ACTION_DOWN,
-                                    android.view.MotionEvent.ACTION_MOVE ->
-                                        view.parent?.requestDisallowInterceptTouchEvent(true)
-                                    android.view.MotionEvent.ACTION_UP,
-                                    android.view.MotionEvent.ACTION_CANCEL ->
-                                        view.parent?.requestDisallowInterceptTouchEvent(false)
-                                }
-                                false
-                            }
-                            android.util.Log.i("SmartFarmMap", "Calling MapView.onCreate")
-                            onCreate(Bundle())
-                            mapViewState.value = this
-                            mapTileStatus.value = "تم إنشاء عرض الخريطة؛ نطلب تهيئة كائن الخريطة..."
-                            android.util.Log.i("SmartFarmMap", "MapView.onCreate completed; requesting getMapAsync")
-                            addOnDidFailLoadingMapListener { errorMessage ->
-                                mapLoadError.value = errorMessage
-                                mapTileStatus.value = "فشل تحميل موارد الخريطة: " + errorMessage.take(100)
-                                android.util.Log.e("SmartFarmMap", "MapLibre loading failed: $errorMessage")
-                            }
-                            addOnDidFinishLoadingStyleListener {
-                                mapLoadError.value = ""
-                                mapTileStatus.value = "تم تحميل نمط الخريطة؛ ننتظر صور الأقمار الصناعية..."
-                                android.util.Log.i("SmartFarmMap", "Map style finished loading")
-                            }
-                            getMapAsync { map ->
-                                android.util.Log.i("SmartFarmMap", "getMapAsync callback received")
-                                mapTileStatus.value = "تم إنشاء كائن الخريطة؛ جارٍ تحميل النمط..."
-                                mapState.value = map
-                                map.uiSettings.isLogoEnabled = false
-                                try {
-                                    map.setStyle(Style.Builder().fromJson(FARM_MAP_STYLE_JSON)) { style ->
-                                    mapLoadError.value = ""
-                                    val source = GeoJsonSource(
-                                        FARM_BOUNDARY_SOURCE,
-                                        FeatureCollection.fromFeatures(emptyList())
-                                    )
-                                    style.addSource(source)
-                                    style.addLayer(
-                                        FillLayer("farm-boundary-fill", FARM_BOUNDARY_SOURCE).withProperties(
-                                            fillColor("#43A047"),
-                                            fillOpacity(0.24f)
-                                        )
-                                    )
-                                    style.addLayer(
-                                        LineLayer("farm-boundary-line", FARM_BOUNDARY_SOURCE).withProperties(
-                                            lineColor("#1B5E20"),
-                                            lineWidth(3f)
-                                        )
-                                    )
-                                    style.addLayer(
-                                        CircleLayer("farm-boundary-points", FARM_BOUNDARY_SOURCE).withProperties(
-                                            circleColor("#1B5E20"),
-                                            circleRadius(6f),
-                                            circleStrokeColor("#FFFFFF"),
-                                            circleStrokeWidth(2f)
-                                        )
-                                    )
-                                    // Reapply saved/imported points after the asynchronous style is ready.
-                                    val restoredPoints = boundaryPoints.toList()
-                                    updateFarmBoundary(map, restoredPoints)
-                                    if (restoredPoints.size >= 3) {
-                                        val bounds = org.maplibre.android.geometry.LatLngBounds.Builder()
-                                        restoredPoints.forEach { bounds.include(it) }
-                                        map.moveCamera(
-                                            CameraUpdateFactory.newLatLngBounds(bounds.build(), 48)
-                                        )
-                                    } else {
-                                        map.cameraPosition = CameraPosition.Builder()
-                                            .target(LatLng(28.0, 2.6))
-                                            .zoom(4.2)
-                                            .build()
-                                    }
-                                    map.addOnMapClickListener { coordinate ->
-                                        if (isDrawing.value) {
-                                            clearSentinelAnalysis()
-                                            boundaryPoints.add(coordinate)
-                                            boundarySource.value = "رسم على الخريطة"
-                                            updateFarmBoundary(map, boundaryPoints.toList())
-                                            true
-                                        } else {
-                                            false
-                                        }
-                                    }
-                                    }
-                                } catch (error: Exception) {
-                                    mapLoadError.value = error.message ?: "حدث خطأ أثناء تهيئة نمط الخريطة."
-                                    mapTileStatus.value = "تعذر إعداد نمط الخريطة: " + (error.message ?: "خطأ غير معروف").take(100)
-                                    android.util.Log.e("SmartFarmMap", "Map style initialization failed", error)
-                                }
-                            }
-                            android.util.Log.i("SmartFarmMap", "getMapAsync request registered")
-                        }
-                    },
+                    factory = { mapView },
                     update = { }
                 )
 
@@ -577,12 +679,18 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
                                                     Geocoder(context, Locale.getDefault()).getFromLocationName(query, 1)
                                                 }?.firstOrNull()
                                                 if (result != null) {
-                                                    mapState.value?.animateCamera(
-                                                        CameraUpdateFactory.newLatLngZoom(
-                                                            LatLng(result.latitude, result.longitude), 14.0
-                                                        )
-                                                    )
-                                                    mapSearchStatus.value = "تم العثور على المكان. حدد زوايا أرضك مباشرة على الخريطة."
+                                                    val target = LatLng(result.latitude, result.longitude)
+                                                    val map = mapState.value
+                                                    if (map != null) {
+                                                        map.animateCamera(CameraUpdateFactory.newLatLngZoom(target, 14.0))
+                                                    } else {
+                                                        pendingCameraTarget.value = target
+                                                    }
+                                                    mapSearchStatus.value = if (map != null) {
+                                                        "تم العثور على المكان. حدد زوايا أرضك مباشرة على الخريطة."
+                                                    } else {
+                                                        "تم العثور على المكان؛ سننتقل إليه عند جاهزية الخريطة."
+                                                    }
                                                 } else {
                                                     mapSearchStatus.value = "لم نعثر على المكان. جرّب اسم البلدية أو الولاية."
                                                 }
@@ -630,19 +738,6 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
                 }
 
 
-                Surface(
-                    modifier = Modifier.align(Alignment.BottomCenter).padding(10.dp),
-                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
-                    shape = RoundedCornerShape(10.dp)
-                ) {
-                    Text(
-                        text = mapTileStatus.value,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                }
-
                 if (mapLoadError.value.isNotBlank()) {
                     Surface(
                         modifier = Modifier.align(Alignment.TopCenter).padding(12.dp),
@@ -657,44 +752,107 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
                         )
                     }
                 }
-                Surface(
-                    modifier = Modifier.align(Alignment.BottomEnd).padding(10.dp),
-                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
-                    shape = RoundedCornerShape(12.dp)
+            }
+        }
+
+
+
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+            shape = RoundedCornerShape(10.dp)
+        ) {
+            Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(mapTileStatus.value, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurface)
+                Text(
+                    when (selectedMapLayer.value) {
+                        "satellite" -> "Imagery © Esri, Maxar, Earthstar Geographics, and the GIS User Community"
+                        "rgb", "ndvi", "ndmi" -> "Sentinel-2 · Copernicus/ESA · Microsoft Planetary Computer"
+                        else -> "© OpenFreeMap · © OpenStreetMap contributors"
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(28.dp),
+            colors = CardDefaults.cardColors(containerColor = Color.White),
+            elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Box(
+                    modifier = Modifier.align(Alignment.CenterHorizontally)
+                        .size(width = 76.dp, height = 5.dp)
+                        .background(Color(0xFFB9C5D2), RoundedCornerShape(50))
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(modifier = Modifier.padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        listOf("map" to "خريطة", "rgb" to "صورة", "ndvi" to "NDVI", "ndmi" to "NDMI").forEach { (mode, label) ->
-                            Text(
-                                label,
-                                modifier = Modifier.clickable {
-                                    selectedMapLayer.value = mode
-                                    rgbLayerState.value?.setProperties(visibility(if (mode == "rgb") "visible" else "none"))
-                                    ndviLayerState.value?.setProperties(visibility(if (mode == "ndvi") "visible" else "none"))
-                                    ndmiLayerState.value?.setProperties(visibility(if (mode == "ndmi") "visible" else "none"))
-                                }.background(
-                                    if (selectedMapLayer.value == mode) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
-                                    RoundedCornerShape(8.dp)
-                                ).padding(horizontal = 9.dp, vertical = 8.dp),
-                                color = MaterialTheme.colorScheme.onSurface,
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold
-                            )
+                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Text(
+                            farmName.value.ifBlank { "مزرعة جديدة" },
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = Color(0xFF17231D)
+                        )
+                        Text(
+                            (if (boundaryPoints.size >= 3)
+                                "المساحة: " + String.format(java.util.Locale.US, "%.2f", calculateFarmAreaHectares(boundaryPoints.toList())) + " هكتار"
+                            else "ارسم حدود الأرض لعرض مساحتها") +
+                                (farmCropName.value.takeIf { it.isNotBlank() }?.let { " · $it" } ?: ""),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = Color(0xFF43534A)
+                        )
+                        Text(
+                            sentinelMetadata.value?.let { "آخر صورة فضائية: ${it.acquiredAt}" } ?: "بيانات المزرعة والتحليل تظهر هنا",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color(0xFF718078)
+                        )
+                    }
+                    Icon(Icons.Default.Eco, contentDescription = null,
+                        tint = Color(0xFF269B43), modifier = Modifier.size(38.dp))
+                }
+                if (ndviMean.value != null || ndmiMean.value != null) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(
+                            Triple("متوسط NDVI", ndviMean.value, Color(0xFFE0F3D8)),
+                            Triple("متوسط NDMI", ndmiMean.value, Color(0xFFDCEBFF))
+                        ).forEach { metric ->
+                            Surface(
+                                modifier = Modifier.weight(1f),
+                                color = metric.third,
+                                shape = RoundedCornerShape(16.dp)
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(12.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text(metric.first, style = MaterialTheme.typography.labelMedium, color = Color(0xFF34443A))
+                                    Text(
+                                        metric.second?.let { String.format(java.util.Locale.US, "%.2f", it) } ?: "—",
+                                        style = MaterialTheme.typography.headlineSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color(0xFF17231D)
+                                    )
+                                }
+                            }
                         }
                     }
                 }
-
-                Surface(
-                    modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .padding(10.dp),
-                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
-                    shape = RoundedCornerShape(8.dp)
-                ) {
+                if (ndviMean.value != null || ndmiMean.value != null) {
                     Text(
-                        text = if (selectedMapLayer.value == "map") "Imagery © Esri, Maxar, Earthstar Geographics, and the GIS User Community" else "Sentinel-2 · Copernicus/ESA · Microsoft Planetary Computer",
-                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        buildFarmRecommendations(ndviMean.value, ndmiMean.value, farmCropName.value).first(),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color(0xFF183A29)
                     )
                 }
             }
@@ -820,6 +978,9 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
             }
         }
 
+        }
+
+        if (selectedFarmSection.value == "analysis") {
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(20.dp),
@@ -840,6 +1001,7 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
                             scope.launch {
                                 val requestId = sentinelRequestId.value
                                 isSearchingSentinel.value = true
+                                sentinelTileReceived.value = false
                                 sentinelStatus.value = "جارٍ البحث في أرشيف Sentinel-2..."
                                 ndviStatus.value = ""
                                 ndmiStatus.value = ""
@@ -862,7 +1024,7 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
                                         rgbLayerState.value = layers.first
                                         ndviLayerState.value = layers.second
                                         ndmiLayerState.value = layers.third
-                                        sentinelStatus.value = "تم تحميل صورة Sentinel-2 الطبيعية. يمكنك التبديل إلى NDVI."
+                                        sentinelStatus.value = "تم العثور على المشهد وتجهيز طبقات RGB وNDVI وNDMI. نتحقق الآن من وصول صور الخريطة..."
                                     } else {
                                         sentinelStatus.value = "تم العثور على المشهد، لكن الخريطة لم تكتمل بعد. أعد المحاولة بعد تحميلها."
                                     }
@@ -1061,6 +1223,9 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
             }
         }
 
+        }
+
+        if (selectedFarmSection.value == "farms") {
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(20.dp),
@@ -1213,6 +1378,8 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
             }
         }
 
+        }
+
         Spacer(modifier = Modifier.height(2.dp))
     }
 }
@@ -1327,6 +1494,7 @@ private suspend fun searchLatestSentinelScene(points: List<LatLng>): SentinelSce
         .put("intersects", buildFarmPolygon(points))
         .put("datetime", dateFormatter.format(start) + "/" + dateFormatter.format(now))
         .put("query", JSONObject().put("eo:cloud_cover", JSONObject().put("lt", 80)))
+        .put("sortby", JSONArray().put(JSONObject().put("field", "properties.datetime").put("direction", "desc")))
         .put("limit", 100)
     val connection = URL("https://planetarycomputer.microsoft.com/api/stac/v1/search").openConnection() as HttpURLConnection
     try {
@@ -1369,15 +1537,24 @@ private suspend fun searchLatestSentinelScene(points: List<LatLng>): SentinelSce
             )
         }
         if (scenes.isEmpty()) throw IllegalStateException("لم تتضمن نتائج الأرشيف مشاهد قابلة للعرض.")
-        val lowCloudRecent = scenes.filter { (it.cloudCover ?: 100.0) <= 30.0 }
-        val selected = if (lowCloudRecent.isNotEmpty()) {
-            lowCloudRecent.maxByOrNull { it.acquiredAt }
-        } else {
-            scenes.minWithOrNull(compareBy<SentinelSceneMetadata> { it.cloudCover ?: Double.MAX_VALUE }.thenByDescending { it.acquiredAt })
-        }
+        // Choose the newest valid scene; cloud cover remains visible as quality metadata.
+        val selected = scenes.maxByOrNull { it.acquiredAt }
         selected ?: throw IllegalStateException("لم نتمكن من اختيار مشهد مناسب.")
     } finally {
         connection.disconnect()
+    }
+}
+
+private fun addRasterLayerBelowLabels(style: Style, layer: RasterLayer) {
+    // Place imagery below the first line layer (roads/boundaries) so vector
+    // road strokes and all later symbol labels remain visible above the raster.
+    // Fall back to the first symbol layer for styles that contain no line layers.
+    val anchorLayerId = style.layers.firstOrNull { it is LineLayer }?.id
+        ?: style.layers.firstOrNull { it is SymbolLayer }?.id
+    if (anchorLayerId != null) {
+        style.addLayerBelow(layer, anchorLayerId)
+    } else {
+        style.addLayer(layer)
     }
 }
 
@@ -1408,9 +1585,9 @@ private fun updateSentinelMapLayers(
         .withProperties(visibility(if (selectedMode == "ndvi") "visible" else "none"))
     val ndmiLayer = RasterLayer(FARM_NDMI_LAYER, FARM_NDMI_SOURCE)
         .withProperties(visibility(if (selectedMode == "ndmi") "visible" else "none"))
-    style.addLayerBelow(rgbLayer, "farm-boundary-fill")
-    style.addLayerBelow(ndviLayer, "farm-boundary-fill")
-    style.addLayerBelow(ndmiLayer, "farm-boundary-fill")
+    addRasterLayerBelowLabels(style, rgbLayer)
+    addRasterLayerBelowLabels(style, ndviLayer)
+    addRasterLayerBelowLabels(style, ndmiLayer)
     return Triple(rgbLayer, ndviLayer, ndmiLayer)
 }
 
@@ -1616,6 +1793,7 @@ private suspend fun searchPreviousSentinelScene(
         .put("intersects", buildFarmPolygon(points))
         .put("datetime", formatter.format(start) + "/" + formatter.format(now))
         .put("query", JSONObject().put("eo:cloud_cover", JSONObject().put("lt", 80)))
+        .put("sortby", JSONArray().put(JSONObject().put("field", "properties.datetime").put("direction", "desc")))
         .put("limit", 100)
     val connection = URL("https://planetarycomputer.microsoft.com/api/stac/v1/search").openConnection() as HttpURLConnection
     try {
@@ -1653,12 +1831,8 @@ private suspend fun searchPreviousSentinelScene(
                 ndmiTileUrl = base + "&assets=B8A&assets=B11&expression=%28B8A-B11%29%2F%28B8A%2BB11%29&asset_as_band=true&rescale=-1%2C1&colormap_name=rdbu&format=png"
             )
         }
-        val acceptable = candidates.filter { (it.cloudCover ?: 100.0) <= 30.0 }
-        val selectedPrevious = if (acceptable.isNotEmpty()) {
-            acceptable.maxByOrNull { it.acquiredAt }
-        } else {
-            candidates.minWithOrNull(compareBy<SentinelSceneMetadata> { it.cloudCover ?: Double.MAX_VALUE }.thenByDescending { it.acquiredAt })
-        }
+        // Use the newest valid scene strictly older than the current scene.
+        val selectedPrevious = candidates.maxByOrNull { it.acquiredAt }
         selectedPrevious ?: throw IllegalStateException("لا توجد صورة سابقة مناسبة للمقارنة.")
     } finally {
         connection.disconnect()
