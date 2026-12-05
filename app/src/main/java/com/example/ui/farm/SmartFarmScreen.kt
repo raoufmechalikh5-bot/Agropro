@@ -723,6 +723,88 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
 
         Card(
             modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(28.dp),
+            colors = CardDefaults.cardColors(containerColor = Color.White),
+            elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Box(
+                    modifier = Modifier.align(Alignment.CenterHorizontally)
+                        .size(width = 76.dp, height = 5.dp)
+                        .background(Color(0xFFB9C5D2), RoundedCornerShape(50))
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Text(
+                            farmName.value.ifBlank { "مزرعة جديدة" },
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = Color(0xFF17231D)
+                        )
+                        Text(
+                            (if (boundaryPoints.size >= 3)
+                                "المساحة: " + String.format(java.util.Locale.US, "%.2f", calculateFarmAreaHectares(boundaryPoints.toList())) + " هكتار"
+                            else "ارسم حدود الأرض لعرض مساحتها") +
+                                (farmCropName.value.takeIf { it.isNotBlank() }?.let { " · $it" } ?: ""),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = Color(0xFF43534A)
+                        )
+                        Text(
+                            sentinelMetadata.value?.let { "آخر صورة فضائية: ${it.acquiredAt}" } ?: "بيانات المزرعة والتحليل تظهر هنا",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color(0xFF718078)
+                        )
+                    }
+                    Icon(Icons.Default.Eco, contentDescription = null,
+                        tint = Color(0xFF269B43), modifier = Modifier.size(38.dp))
+                }
+                if (ndviMean.value != null || ndmiMean.value != null) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(
+                            Triple("متوسط NDVI", ndviMean.value, Color(0xFFE0F3D8)),
+                            Triple("متوسط NDMI", ndmiMean.value, Color(0xFFDCEBFF))
+                        ).forEach { metric ->
+                            Surface(
+                                modifier = Modifier.weight(1f),
+                                color = metric.third,
+                                shape = RoundedCornerShape(16.dp)
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(12.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text(metric.first, style = MaterialTheme.typography.labelMedium, color = Color(0xFF34443A))
+                                    Text(
+                                        metric.second?.let { String.format(java.util.Locale.US, "%.2f", it) } ?: "—",
+                                        style = MaterialTheme.typography.headlineSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color(0xFF17231D)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+                if (ndviMean.value != null || ndmiMean.value != null) {
+                    Text(
+                        buildFarmRecommendations(ndviMean.value, ndmiMean.value, farmCropName.value).first(),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color(0xFF183A29)
+                    )
+                }
+            }
+        }
+
+        Card(
+            modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(20.dp),
             colors = CardDefaults.cardColors(
                 containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
