@@ -81,6 +81,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -500,12 +501,18 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            listOf(
-                Triple("map", "الخريطة", Icons.Default.Map, mapTabWeight.value),
-                Triple("analysis", "التحليل", Icons.Default.Eco, analysisTabWeight.value),
-                Triple("farms", "المزارع", Icons.Default.FileOpen, farmsTabWeight.value)
-            ).forEach { (tab, label, tabIcon, tabWeight) ->
+            listOf("map" to "الخريطة", "analysis" to "التحليل", "farms" to "المزارع").forEach { (tab, label) ->
                 val selected = selectedFarmSection.value == tab
+                val tabIcon = when (tab) {
+                    "map" -> Icons.Default.Map
+                    "analysis" -> Icons.Default.Eco
+                    else -> Icons.Default.FileOpen
+                }
+                val tabWeight = when (tab) {
+                    "map" -> mapTabWeight.value
+                    "analysis" -> analysisTabWeight.value
+                    else -> farmsTabWeight.value
+                }
                 Surface(
                     modifier = Modifier.weight(tabWeight).height(62.dp).clip(RoundedCornerShape(20.dp))
                         .clickable { selectedFarmSection.value = tab },
