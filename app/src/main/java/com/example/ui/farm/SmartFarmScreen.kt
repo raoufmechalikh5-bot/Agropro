@@ -19,6 +19,7 @@ import org.maplibre.android.style.sources.TileSet
 import org.maplibre.android.style.sources.RasterSource
 import org.maplibre.android.style.layers.PropertyFactory.visibility
 import org.maplibre.android.style.layers.RasterLayer
+import org.maplibre.android.style.layers.SymbolLayer
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import org.json.JSONArray
@@ -475,12 +476,7 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
                                     style.addSource(RasterSource(FARM_ESRI_SOURCE, esriTiles, 256))
                                     val esriLayer = RasterLayer(FARM_ESRI_LAYER, FARM_ESRI_SOURCE)
                                         .withProperties(visibility("none"))
-                                    val firstVectorLayerId = style.layers.firstOrNull { it.id != "background" }?.id
-                                    if (firstVectorLayerId != null) {
-                                        style.addLayerBelow(esriLayer, firstVectorLayerId)
-                                    } else {
-                                        style.addLayer(esriLayer)
-                                    }
+                                    addRasterLayerBelowLabels(style, esriLayer)
                                     esriLayerState.value = esriLayer
                                     val source = GeoJsonSource(
                                         FARM_BOUNDARY_SOURCE,
@@ -1389,6 +1385,15 @@ private suspend fun searchLatestSentinelScene(points: List<LatLng>): SentinelSce
     }
 }
 
+private fun addRasterLayerBelowLabels(style: Style, layer: RasterLayer) {
+    val firstSymbolLayerId = style.layers.firstOrNull { it is SymbolLayer }?.id
+    if (firstSymbolLayerId != null) {
+        style.addLayerBelow(layer, firstSymbolLayerId)
+    } else {
+        style.addLayer(layer)
+    }
+}
+
 private fun updateSentinelMapLayers(
     map: MapLibreMap?,
     scene: SentinelSceneMetadata,
@@ -1416,9 +1421,9 @@ private fun updateSentinelMapLayers(
         .withProperties(visibility(if (selectedMode == "ndvi") "visible" else "none"))
     val ndmiLayer = RasterLayer(FARM_NDMI_LAYER, FARM_NDMI_SOURCE)
         .withProperties(visibility(if (selectedMode == "ndmi") "visible" else "none"))
-    style.addLayerBelow(rgbLayer, "farm-boundary-fill")
-    style.addLayerBelow(ndviLayer, "farm-boundary-fill")
-    style.addLayerBelow(ndmiLayer, "farm-boundary-fill")
+    addRasterLayerBelowLabels(style, rgbLayer)
+    addRasterLayerBelowLabels(style, ndviLayer)
+    addRasterLayerBelowLabels(style, ndmiLayer)
     return Triple(rgbLayer, ndviLayer, ndmiLayer)
 }
 
