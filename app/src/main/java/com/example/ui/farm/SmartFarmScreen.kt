@@ -193,29 +193,28 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
                     if (!response.isSuccessful) {
                         val message = "$provider $resource failed: HTTP ${response.code}, path=${original.url.encodedPath}"
                         if (isPlanetaryComputer && response.code == 404) {
-                            // A tile outside a single STAC item's footprint can legitimately be empty.
+                            // Tiles outside an individual scene footprint can legitimately be empty.
                             android.util.Log.w("SmartFarmMap", message)
                         } else {
                             android.util.Log.e("SmartFarmMap", message)
                             Handler(Looper.getMainLooper()).post {
-                                mapTileStatus.value = "$provider $resource: HTTP ${response.code} — فشل الطلب"
-                                mapLoadError.value = "تعذر تحميل موارد $provider (HTTP ${response.code})."
+                                if (isPlanetaryComputer && original.url.encodedPath.contains("/item/tiles/")) {
+                                    sentinelStatus.value = "تعذر تحميل طبقة Sentinel-2 (HTTP ${response.code})."
+                                } else {
+                                    mapTileStatus.value = "$provider $resource: HTTP ${response.code} — فشل الطلب"
+                                    mapLoadError.value = "تعذر تحميل موارد $provider (HTTP ${response.code})."
+                                }
                             }
                         }
                     } else if (isPlanetaryComputer &&
                         original.url.encodedPath.contains("/item/tiles/")) {
                         val contentType = response.header("Content-Type").orEmpty()
-                        if (response.isSuccessful && contentType.startsWith("image/")) {
+                        if (contentType.startsWith("image/")) {
                             Handler(Looper.getMainLooper()).post {
                                 if (!sentinelTileReceived.value) {
                                     sentinelTileReceived.value = true
                                     sentinelStatus.value = "تم استلام صور Sentinel-2 من الخدمة وبدأ عرض الطبقة."
                                 }
-                            }
-                        } else if (response.code == 401 || response.code == 403 ||
-                            response.code == 429 || response.code >= 500) {
-                            Handler(Looper.getMainLooper()).post {
-                                sentinelStatus.value = "تعذر تحميل صورة Sentinel-2 (HTTP ${response.code}). تحقق من الخدمة والاتصال."
                             }
                         }
                     } else if (isOpenFreeMap && original.url.encodedPath.contains("/styles/")) {
