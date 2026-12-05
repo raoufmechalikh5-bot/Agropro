@@ -158,6 +158,7 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
     val sentinelMetadata = remember { mutableStateOf<SentinelSceneMetadata?>(null) }
     val isSearchingSentinel = remember { mutableStateOf(false) }
     val sentinelRequestId = remember { mutableStateOf(0) }
+    val sentinelTileReceived = remember { mutableStateOf(false) }
     val mapState = remember { mutableStateOf<MapLibreMap?>(null) }
     val pendingCameraTarget = remember { mutableStateOf<LatLng?>(null) }
     val mapLoadError = remember { mutableStateOf("") }
@@ -201,6 +202,22 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
                                 mapLoadError.value = "تعذر تحميل موارد $provider (HTTP ${response.code})."
                             }
                         }
+                    } else if (isPlanetaryComputer &&
+                        original.url.encodedPath.contains("/item/tiles/")) {
+                        val contentType = response.header("Content-Type").orEmpty()
+                        if (response.isSuccessful && contentType.startsWith("image/")) {
+                            Handler(Looper.getMainLooper()).post {
+                                if (!sentinelTileReceived.value) {
+                                    sentinelTileReceived.value = true
+                                    sentinelStatus.value = "تم استلام صور Sentinel-2 من الخدمة وبدأ عرض الطبقة."
+                                }
+                            }
+                        } else if (response.code == 401 || response.code == 403 ||
+                            response.code == 429 || response.code >= 500) {
+                            Handler(Looper.getMainLooper()).post {
+                                sentinelStatus.value = "تعذر تحميل صورة Sentinel-2 (HTTP ${response.code}). تحقق من الخدمة والاتصال."
+                            }
+                        }
                     } else if (isOpenFreeMap && original.url.encodedPath.contains("/styles/")) {
                         Handler(Looper.getMainLooper()).post {
                             mapTileStatus.value = "تم تحميل نمط خريطة الطرق بنجاح."
@@ -222,6 +239,7 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
     val clearSentinelAnalysis = {
         sentinelRequestId.value += 1
         isSearchingSentinel.value = false
+        sentinelTileReceived.value = false
         rgbLayerState.value?.setProperties(visibility("none"))
         ndviLayerState.value?.setProperties(visibility("none"))
         ndmiLayerState.value?.setProperties(visibility("none"))
@@ -984,6 +1002,7 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
                             scope.launch {
                                 val requestId = sentinelRequestId.value
                                 isSearchingSentinel.value = true
+                                sentinelTileReceived.value = false
                                 sentinelStatus.value = "جارٍ البحث في أرشيف Sentinel-2..."
                                 ndviStatus.value = ""
                                 ndmiStatus.value = ""
@@ -1006,7 +1025,7 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
                                         rgbLayerState.value = layers.first
                                         ndviLayerState.value = layers.second
                                         ndmiLayerState.value = layers.third
-                                        sentinelStatus.value = "تم تحميل صورة Sentinel-2 الطبيعية. يمكنك التبديل إلى NDVI."
+                                        sentinelStatus.value = "تم العثور على المشهد وتجهيز طبقات RGB وNDVI وNDMI. نتحقق الآن من وصول صور الخريطة..."
                                     } else {
                                         sentinelStatus.value = "تم العثور على المشهد، لكن الخريطة لم تكتمل بعد. أعد المحاولة بعد تحميلها."
                                     }
@@ -1476,6 +1495,7 @@ private suspend fun searchLatestSentinelScene(points: List<LatLng>): SentinelSce
         .put("intersects", buildFarmPolygon(points))
         .put("datetime", dateFormatter.format(start) + "/" + dateFormatter.format(now))
         .put("query", JSONObject().put("eo:cloud_cover", JSONObject().put("lt", 80)))
+        .put("sortby", JSONArray().put(JSONObject().put("field", "properties.datetime").put("direction", "desc")))
         .put("limit", 100)
     val connection = URL("https://planetarycomputer.microsoft.com/api/stac/v1/search").openConnection() as HttpURLConnection
     try {
@@ -1518,12 +1538,8 @@ private suspend fun searchLatestSentinelScene(points: List<LatLng>): SentinelSce
             )
         }
         if (scenes.isEmpty()) throw IllegalStateException("لم تتضمن نتائج الأرشيف مشاهد قابلة للعرض.")
-        val lowCloudRecent = scenes.filter { (it.cloudCover ?: 100.0) <= 30.0 }
-        val selected = if (lowCloudRecent.isNotEmpty()) {
-            lowCloudRecent.maxByOrNull { it.acquiredAt }
-        } else {
-            scenes.minWithOrNull(compareBy<SentinelSceneMetadata> { it.cloudCover ?: Double.MAX_VALUE }.thenByDescending { it.acquiredAt })
-        }
+        // Choose the newest valid scene; cloud cover remains visible as quality metadata.
+        val selected = scenes.maxByOrNull { it.acquiredAt }
         selected ?: throw IllegalStateException("لم نتمكن من اختيار مشهد مناسب.")
     } finally {
         connection.disconnect()
@@ -1778,6 +1794,7 @@ private suspend fun searchPreviousSentinelScene(
         .put("intersects", buildFarmPolygon(points))
         .put("datetime", formatter.format(start) + "/" + formatter.format(now))
         .put("query", JSONObject().put("eo:cloud_cover", JSONObject().put("lt", 80)))
+        .put("sortby", JSONArray().put(JSONObject().put("field", "properties.datetime").put("direction", "desc")))
         .put("limit", 100)
     val connection = URL("https://planetarycomputer.microsoft.com/api/stac/v1/search").openConnection() as HttpURLConnection
     try {
@@ -1815,12 +1832,8 @@ private suspend fun searchPreviousSentinelScene(
                 ndmiTileUrl = base + "&assets=B8A&assets=B11&expression=%28B8A-B11%29%2F%28B8A%2BB11%29&asset_as_band=true&rescale=-1%2C1&colormap_name=rdbu&format=png"
             )
         }
-        val acceptable = candidates.filter { (it.cloudCover ?: 100.0) <= 30.0 }
-        val selectedPrevious = if (acceptable.isNotEmpty()) {
-            acceptable.maxByOrNull { it.acquiredAt }
-        } else {
-            candidates.minWithOrNull(compareBy<SentinelSceneMetadata> { it.cloudCover ?: Double.MAX_VALUE }.thenByDescending { it.acquiredAt })
-        }
+        // Use the newest valid scene strictly older than the current scene.
+        val selectedPrevious = candidates.maxByOrNull { it.acquiredAt }
         selectedPrevious ?: throw IllegalStateException("لا توجد صورة سابقة مناسبة للمقارنة.")
     } finally {
         connection.disconnect()
