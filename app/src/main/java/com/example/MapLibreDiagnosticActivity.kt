@@ -51,20 +51,25 @@ class MapLibreDiagnosticActivity : Activity() {
     private val requestClient by lazy {
         OkHttpClient.Builder().addInterceptor { chain ->
             val original = chain.request()
-            val isEsri = original.url.host == "services.arcgisonline.com"
-            val request = if (isEsri) {
+            val host = original.url.host
+            val isEsri = host == "services.arcgisonline.com"
+            val isOpenFreeMap = host == "tiles.openfreemap.org"
+            val request = if (isEsri || isOpenFreeMap) {
                 original.newBuilder()
                     .header("User-Agent", "AgroPro Android/1.0 (com.aistudio.applet.zhvnnf)")
                     .build()
             } else original
             val response = chain.proceed(request)
-            if (isEsri) {
+            if (isEsri || isOpenFreeMap) {
+                val provider = if (isEsri) "Esri" else "OpenFreeMap"
+                val resource = when {
+                    original.url.encodedPath.contains("/styles/") -> "style"
+                    original.url.encodedPath.endsWith(".pbf") -> "vector tiles"
+                    else -> "map resources"
+                }
                 mainHandler.post {
-                    status.text = if (response.isSuccessful) {
-                        "Esri tiles: HTTP ${response.code} — وصلت استجابة الصور"
-                    } else {
-                        "Esri tiles: HTTP ${response.code} — رفض الخادم الطلب"
-                    }
+                    status.text = "$provider $resource: HTTP ${response.code}" +
+                        if (response.isSuccessful) " — استجابة ناجحة" else " — فشل الطلب"
                 }
             }
             response
@@ -95,8 +100,8 @@ class MapLibreDiagnosticActivity : Activity() {
             setOnClickListener { loadEsriStyle() }
         }
         val vectorButton = Button(this).apply {
-            text = "خريطة Vector تجريبية"
-            setOnClickListener { loadVectorStyle() }
+            text = "خريطة الطرق"
+            setOnClickListener { loadOpenFreeMapStyle() }
         }
         val closeButton = Button(this).apply {
             text = "عودة"
@@ -157,14 +162,20 @@ class MapLibreDiagnosticActivity : Activity() {
         }
     }
 
-    private fun loadVectorStyle() {
+    private fun loadOpenFreeMapStyle() {
         val currentMap = map ?: run {
             status.text = "ننتظر getMapAsync قبل تحميل النمط..."
             return
         }
-        status.text = "جارٍ تحميل خريطة MapLibre التجريبية..."
-        currentMap.setStyle(Style.Builder().fromUri("https://demotiles.maplibre.org/style.json")) {
-            status.text = "تم تحميل نمط Vector التجريبي؛ ننتظر البلاطات..."
+        status.text = "جارٍ تحميل خريطة الطرق OpenFreeMap Liberty..."
+        try {
+            currentMap.setStyle(
+                Style.Builder().fromUri("https://tiles.openfreemap.org/styles/liberty")
+            ) {
+                status.text = "تم تحميل نمط Liberty؛ ننتظر بيانات الطرق والأماكن..."
+            }
+        } catch (error: Exception) {
+            status.text = "تعذر تحميل نمط Liberty: ${error.message?.take(140)}"
         }
     }
 
