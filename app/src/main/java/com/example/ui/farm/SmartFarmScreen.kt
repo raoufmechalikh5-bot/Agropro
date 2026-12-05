@@ -1,7 +1,6 @@
 package com.example.ui.farm
 
 import android.Manifest
-import android.content.Intent
 import android.content.Context
 import android.location.Geocoder
 import android.location.LocationManager
@@ -111,32 +110,9 @@ import org.maplibre.geojson.LineString
 import org.maplibre.geojson.Point
 import org.maplibre.geojson.Polygon
 
-private const val FARM_MAP_STYLE_JSON = """{
-    "version": 8,
-    "name": "AgroPro Satellite Basemap",
-    "sources": {
-        "agropro-esri-imagery": {
-            "type": "raster",
-            "tiles": ["https://services.arcgisonline.com/arcgis/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"],
-            "tileSize": 256,
-            "attribution": "Imagery © Esri, Maxar, Earthstar Geographics, and the GIS User Community"
-        }
-    },
-    "layers": [
-        {
-            "id": "agropro-map-background",
-            "type": "background",
-            "paint": {
-                "background-color": "#24352B"
-            }
-        },
-        {
-            "id": "agropro-esri-imagery-base",
-            "type": "raster",
-            "source": "agropro-esri-imagery"
-        }
-    ]
-}"""
+private const val FARM_OPENFREEMAP_STYLE_URI = "https://tiles.openfreemap.org/styles/liberty"
+private const val FARM_ESRI_SOURCE = "agropro-esri-imagery"
+private const val FARM_ESRI_LAYER = "agropro-esri-imagery-base"
 private const val FARM_BOUNDARY_SOURCE = "farm-boundary-source"
 private const val FARM_SATELLITE_SOURCE = "farm-satellite-source"
 private const val FARM_SATELLITE_LAYER = "farm-satellite-layer"
@@ -182,34 +158,35 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
     val mapState = remember { mutableStateOf<MapLibreMap?>(null) }
     val pendingCameraTarget = remember { mutableStateOf<LatLng?>(null) }
     val mapLoadError = remember { mutableStateOf("") }
-    val mapTileStatus = remember { mutableStateOf("تهيئة الخريطة...") }
+    val mapTileStatus = remember { mutableStateOf("جارٍ تحميل خريطة الطرق...") }
+    val esriLayerState = remember { mutableStateOf<RasterLayer?>(null) }
     val mapHttpClient = remember {
         OkHttpClient.Builder()
             .addInterceptor { chain ->
                 val original = chain.request()
-                val isBaseMapTile = original.url.host == "services.arcgisonline.com"
-                val request = if (isBaseMapTile) {
+                val host = original.url.host
+                val isEsri = host == "services.arcgisonline.com"
+                val isOpenFreeMap = host == "tiles.openfreemap.org"
+                val request = if (isEsri || isOpenFreeMap) {
                     original.newBuilder()
                         .header("User-Agent", "AgroPro Android/1.0 (com.aistudio.applet.zhvnnf)")
                         .build()
-                } else {
-                    original
-                }
+                } else original
                 val response = chain.proceed(request)
-                if (isBaseMapTile) {
-                    android.util.Log.i("SmartFarmMap", "Esri basemap tile response: HTTP ${response.code}")
-                    Handler(Looper.getMainLooper()).post {
-                        mapTileStatus.value = if (response.isSuccessful) {
-                            "وصلت صور الخريطة من الخادم بنجاح (HTTP ${response.code})"
-                        } else {
-                            "فشل تحميل صور الخريطة (HTTP ${response.code})"
-                        }
-                        if (!response.isSuccessful) {
-                            mapLoadError.value = "تعذر تحميل صور الخريطة من Esri (HTTP ${response.code})."
-                        }
+                if (isEsri || isOpenFreeMap) {
+                    val provider = if (isEsri) "Esri" else "OpenFreeMap"
+                    val resource = when {
+                        original.url.encodedPath.contains("/styles/") -> "style"
+                        original.url.encodedPath.endsWith(".pbf") -> "vector tiles"
+                        else -> "map resources"
                     }
-                    if (!response.isSuccessful) {
-                        android.util.Log.e("SmartFarmMap", "Esri basemap tile rejected: HTTP ${response.code}")
+                    android.util.Log.i("SmartFarmMap", "$provider $resource response: HTTP \${response.code}")
+                    Handler(Looper.getMainLooper()).post {
+                        mapTileStatus.value = "$provider $resource: HTTP \${response.code}" +
+                            if (response.isSuccessful) " — استجابة ناجحة" else " — فشل الطلب"
+                        if (!response.isSuccessful) {
+                            mapLoadError.value = "تعذر تحميل موارد $provider (HTTP \${response.code})."
+                        }
                     }
                 }
                 response
@@ -417,18 +394,6 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
 
         Button(
             onClick = {
-                context.startActivity(Intent(context, com.example.MapLibreDiagnosticActivity::class.java))
-            },
-            modifier = Modifier.fillMaxWidth().height(56.dp),
-            shape = RoundedCornerShape(14.dp)
-        ) {
-            Icon(Icons.Default.Map, contentDescription = null)
-            Spacer(modifier = Modifier.size(8.dp))
-            Text("اختبار محرك الخريطة (مؤقت)")
-        }
-
-        Button(
-            onClick = {
                 scope.launch {
                     mapBringIntoViewRequester.bringIntoView()
                 }
@@ -484,8 +449,13 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
                             }
                             addOnDidFinishLoadingStyleListener {
                                 mapLoadError.value = ""
-                                mapTileStatus.value = "تم تحميل نمط الخريطة؛ ننتظر صور الأقمار الصناعية..."
-                                android.util.Log.i("SmartFarmMap", "Map style finished loading")
+                                mapTileStatus.value = "تم تحميل نمط OpenFreeMap؛ ننتظر بيانات الطرق والأماكن..."
+                                pendingCameraTarget.value?.let { target ->
+                                    mapState.value?.animateCamera(CameraUpdateFactory.newLatLngZoom(target, 14.0))
+                                    pendingCameraTarget.value = null
+                                    mapSearchStatus.value = "تم الانتقال إلى الموقع الذي حددته."
+                                }
+                                android.util.Log.i("SmartFarmMap", "OpenFreeMap style finished loading")
                             }
                             getMapAsync { map ->
                                 android.util.Log.i("SmartFarmMap", "getMapAsync callback received")
@@ -493,8 +463,25 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
                                 mapState.value = map
                                 map.uiSettings.isLogoEnabled = false
                                 try {
-                                    map.setStyle(Style.Builder().fromJson(FARM_MAP_STYLE_JSON)) { style ->
+                                    map.setStyle(Style.Builder().fromUri(FARM_OPENFREEMAP_STYLE_URI)) { style ->
                                     mapLoadError.value = ""
+                                    mapTileStatus.value = "تم تحميل خريطة الطرق؛ جارٍ تجهيز طبقة الأقمار الصناعية..."
+                                    val esriTiles = TileSet(
+                                        "2.0.0",
+                                        "https://services.arcgisonline.com/arcgis/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
+                                    ).apply {
+                                        attribution = "Imagery © Esri, Maxar, Earthstar Geographics, and the GIS User Community"
+                                    }
+                                    style.addSource(RasterSource(FARM_ESRI_SOURCE, esriTiles, 256))
+                                    val esriLayer = RasterLayer(FARM_ESRI_LAYER, FARM_ESRI_SOURCE)
+                                        .withProperties(visibility("none"))
+                                    val firstVectorLayerId = style.layers.firstOrNull { it.id != "background" }?.id
+                                    if (firstVectorLayerId != null) {
+                                        style.addLayerBelow(esriLayer, firstVectorLayerId)
+                                    } else {
+                                        style.addLayer(esriLayer)
+                                    }
+                                    esriLayerState.value = esriLayer
                                     val source = GeoJsonSource(
                                         FARM_BOUNDARY_SOURCE,
                                         FeatureCollection.fromFeatures(emptyList())
@@ -534,6 +521,11 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
                                             .target(LatLng(28.0, 2.6))
                                             .zoom(4.2)
                                             .build()
+                                    }
+                                    pendingCameraTarget.value?.let { target ->
+                                        map.animateCamera(CameraUpdateFactory.newLatLngZoom(target, 14.0))
+                                        pendingCameraTarget.value = null
+                                        mapSearchStatus.value = "تم الانتقال إلى الموقع الذي حددته."
                                     }
                                     map.addOnMapClickListener { coordinate ->
                                         if (isDrawing.value) {
@@ -665,10 +657,17 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            listOf("map" to "خريطة", "rgb" to "صورة", "ndvi" to "NDVI", "ndmi" to "NDMI").forEach { (mode, label) ->
+            listOf(
+                "map" to "خريطة الطرق",
+                "satellite" to "أقمار صناعية",
+                "rgb" to "RGB",
+                "ndvi" to "NDVI",
+                "ndmi" to "NDMI"
+            ).forEach { (mode, label) ->
                 Surface(
                     modifier = Modifier.weight(1f).height(48.dp).clickable {
                         selectedMapLayer.value = mode
+                        esriLayerState.value?.setProperties(visibility(if (mode == "satellite") "visible" else "none"))
                         rgbLayerState.value?.setProperties(visibility(if (mode == "rgb") "visible" else "none"))
                         ndviLayerState.value?.setProperties(visibility(if (mode == "ndvi") "visible" else "none"))
                         ndmiLayerState.value?.setProperties(visibility(if (mode == "ndmi") "visible" else "none"))
@@ -692,7 +691,11 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
             Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(mapTileStatus.value, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurface)
                 Text(
-                    if (selectedMapLayer.value == "map") "Imagery © Esri, Maxar, Earthstar Geographics, and the GIS User Community" else "Sentinel-2 · Copernicus/ESA · Microsoft Planetary Computer",
+                    when (selectedMapLayer.value) {
+                        "satellite" -> "Imagery © Esri, Maxar, Earthstar Geographics, and the GIS User Community"
+                        "rgb", "ndvi", "ndmi" -> "Sentinel-2 · Copernicus/ESA · Microsoft Planetary Computer"
+                        else -> "© OpenFreeMap · © OpenStreetMap contributors"
+                    },
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
