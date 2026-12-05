@@ -73,6 +73,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -123,6 +124,9 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
     val scope = rememberCoroutineScope()
     val smartFarmScrollState = rememberScrollState()
     val mapBringIntoViewRequester = remember { BringIntoViewRequester() }
+    val analysisBringIntoViewRequester = remember { BringIntoViewRequester() }
+    val farmsBringIntoViewRequester = remember { BringIntoViewRequester() }
+    val selectedFarmSection = remember { mutableStateOf("map") }
     val farmName = remember { mutableStateOf("") }
     val placeQuery = remember { mutableStateOf("") }
     val mapSearchStatus = remember { mutableStateOf("") }
@@ -460,40 +464,124 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
             .padding(start = 16.dp, top = 14.dp, end = 16.dp, bottom = 36.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            Text(
-                text = "مزرعتي الذكية",
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onBackground
-            )
-            Text(
-                text = "ابحث عن موقع أرضك أو استخدم موقعك الحالي، ثم ارسم حدودها مباشرة على الخريطة.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            color = Color(0xFF075B36),
+            shape = RoundedCornerShape(22.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 17.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("مزرعتي الذكية", style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.ExtraBold, color = Color.White)
+                    Text("AgroPro · إدارة وتحليل الأراضي", style = MaterialTheme.typography.labelLarge,
+                        color = Color(0xFFB9E86A))
+                }
+                Icon(Icons.Default.Eco, contentDescription = null, tint = Color(0xFF9BDB42),
+                    modifier = Modifier.size(46.dp))
+            }
         }
 
-        Button(
-            onClick = {
-                scope.launch {
-                    mapBringIntoViewRequester.bringIntoView()
-                }
-            },
+        Row(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(16.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Icon(Icons.Default.Map, contentDescription = null)
-            Spacer(modifier = Modifier.size(8.dp))
-            Text("افتح الخريطة وحدد أرضك")
+            listOf("farms" to "المزارع", "analysis" to "التحليل", "map" to "الخريطة").forEach { (tab, label) ->
+                Surface(
+                    modifier = Modifier.weight(1f).height(48.dp).clickable {
+                        selectedFarmSection.value = tab
+                        scope.launch {
+                            when (tab) {
+                                "farms" -> farmsBringIntoViewRequester.bringIntoView()
+                                "analysis" -> analysisBringIntoViewRequester.bringIntoView()
+                                else -> mapBringIntoViewRequester.bringIntoView()
+                            }
+                        }
+                    },
+                    color = if (selectedFarmSection.value == tab) Color(0xFF168A43) else MaterialTheme.colorScheme.surfaceVariant,
+                    shape = RoundedCornerShape(24.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                        Text(label, fontWeight = FontWeight.Bold,
+                            color = if (selectedFarmSection.value == tab) Color.White else MaterialTheme.colorScheme.onSurface)
+                    }
+                }
+            }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            listOf("map" to "خريطة عادية", "satellite" to "صور الأقمار الصناعية").forEach { (mode, label) ->
+                Surface(
+                    modifier = Modifier.weight(1f).height(46.dp).clickable {
+                        selectedMapLayer.value = mode
+                        esriLayerState.value?.setProperties(visibility(if (mode == "satellite") "visible" else "none"))
+                        rgbLayerState.value?.setProperties(visibility("none"))
+                        ndviLayerState.value?.setProperties(visibility("none"))
+                        ndmiLayerState.value?.setProperties(visibility("none"))
+                    },
+                    color = if (selectedMapLayer.value == mode) Color(0xFFDDF2E3) else MaterialTheme.colorScheme.surface,
+                    shape = RoundedCornerShape(16.dp),
+                    tonalElevation = 1.dp
+                ) {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                        Text(label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold,
+                            color = if (selectedMapLayer.value == mode) Color(0xFF08763D) else MaterialTheme.colorScheme.onSurface)
+                    }
+                }
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            listOf("ndmi" to "NDMI\nرطوبة الغطاء", "ndvi" to "NDVI\nصحة النبات", "rgb" to "RGB\nصورة طبيعية").forEach { (mode, label) ->
+                Surface(
+                    modifier = Modifier.weight(1f).height(58.dp).clickable {
+                        selectedMapLayer.value = mode
+                        esriLayerState.value?.setProperties(visibility("none"))
+                        rgbLayerState.value?.setProperties(visibility(if (mode == "rgb") "visible" else "none"))
+                        ndviLayerState.value?.setProperties(visibility(if (mode == "ndvi") "visible" else "none"))
+                        ndmiLayerState.value?.setProperties(visibility(if (mode == "ndmi") "visible" else "none"))
+                    },
+                    color = when {
+                        selectedMapLayer.value != mode -> MaterialTheme.colorScheme.surface
+                        mode == "ndmi" -> Color(0xFF1266C5)
+                        mode == "ndvi" -> Color(0xFF269B43)
+                        else -> Color(0xFF294765)
+                    },
+                    shape = RoundedCornerShape(16.dp),
+                    tonalElevation = 1.dp
+                ) {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                        Text(label, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold,
+                            color = if (selectedMapLayer.value == mode) Color.White else MaterialTheme.colorScheme.onSurface,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                    }
+                }
+            }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("خريطة المزرعة", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text("اختر الطبقة لعرضها", style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
 
         Card(
             modifier = Modifier
                 .fillMaxWidth()
                 .bringIntoViewRequester(mapBringIntoViewRequester)
-                .height(520.dp),
+                .height(430.dp),
             shape = RoundedCornerShape(24.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
         ) {
@@ -612,35 +700,7 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
             }
         }
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            listOf(
-                "map" to "طرق",
-                "satellite" to "فضائي",
-                "rgb" to "RGB",
-                "ndvi" to "NDVI",
-                "ndmi" to "NDMI"
-            ).forEach { (mode, label) ->
-                Surface(
-                    modifier = Modifier.weight(1f).height(48.dp).clickable {
-                        selectedMapLayer.value = mode
-                        esriLayerState.value?.setProperties(visibility(if (mode == "satellite") "visible" else "none"))
-                        rgbLayerState.value?.setProperties(visibility(if (mode == "rgb") "visible" else "none"))
-                        ndviLayerState.value?.setProperties(visibility(if (mode == "ndvi") "visible" else "none"))
-                        ndmiLayerState.value?.setProperties(visibility(if (mode == "ndmi") "visible" else "none"))
-                    },
-                    color = if (selectedMapLayer.value == mode) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
-                    shape = RoundedCornerShape(12.dp),
-                    tonalElevation = 1.dp
-                ) {
-                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                        Text(label, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
-                    }
-                }
-            }
-        }
+
 
         Surface(
             modifier = Modifier.fillMaxWidth(),
@@ -782,7 +842,7 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
         }
 
         Card(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().bringIntoViewRequester(analysisBringIntoViewRequester),
             shape = RoundedCornerShape(20.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
         ) {
@@ -1023,7 +1083,7 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
         }
 
         Card(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().bringIntoViewRequester(farmsBringIntoViewRequester),
             shape = RoundedCornerShape(20.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
         ) {
