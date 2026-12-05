@@ -31,8 +31,6 @@ import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.foundation.background
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -123,9 +121,6 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
     val savedFarms = farmDao.getAllFarms().collectAsState(initial = emptyList()).value
     val scope = rememberCoroutineScope()
     val smartFarmScrollState = rememberScrollState()
-    val mapBringIntoViewRequester = remember { BringIntoViewRequester() }
-    val analysisBringIntoViewRequester = remember { BringIntoViewRequester() }
-    val farmsBringIntoViewRequester = remember { BringIntoViewRequester() }
     val selectedFarmSection = remember { mutableStateOf("map") }
     val farmName = remember { mutableStateOf("") }
     val placeQuery = remember { mutableStateOf("") }
@@ -493,13 +488,7 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
                 Surface(
                     modifier = Modifier.weight(1f).height(48.dp).clickable {
                         selectedFarmSection.value = tab
-                        scope.launch {
-                            when (tab) {
-                                "farms" -> farmsBringIntoViewRequester.bringIntoView()
-                                "analysis" -> analysisBringIntoViewRequester.bringIntoView()
-                                else -> mapBringIntoViewRequester.bringIntoView()
-                            }
-                        }
+
                     },
                     color = if (selectedFarmSection.value == tab) Color(0xFF168A43) else MaterialTheme.colorScheme.surfaceVariant,
                     shape = RoundedCornerShape(24.dp)
@@ -512,6 +501,7 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
             }
         }
 
+        if (selectedFarmSection.value == "map") {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -580,7 +570,6 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
         Card(
             modifier = Modifier
                 .fillMaxWidth()
-                .bringIntoViewRequester(mapBringIntoViewRequester)
                 .height(430.dp),
             shape = RoundedCornerShape(24.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
@@ -923,8 +912,11 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
             }
         }
 
+        }
+
+        if (selectedFarmSection.value == "analysis") {
         Card(
-            modifier = Modifier.fillMaxWidth().bringIntoViewRequester(analysisBringIntoViewRequester),
+            modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(20.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
         ) {
@@ -1164,8 +1156,11 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
             }
         }
 
+        }
+
+        if (selectedFarmSection.value == "farms") {
         Card(
-            modifier = Modifier.fillMaxWidth().bringIntoViewRequester(farmsBringIntoViewRequester),
+            modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(20.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
         ) {
@@ -1314,6 +1309,8 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
                     }
                 }
             }
+        }
+
         }
 
         Spacer(modifier = Modifier.height(2.dp))
