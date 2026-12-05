@@ -583,12 +583,18 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
                                                     Geocoder(context, Locale.getDefault()).getFromLocationName(query, 1)
                                                 }?.firstOrNull()
                                                 if (result != null) {
-                                                    mapState.value?.animateCamera(
-                                                        CameraUpdateFactory.newLatLngZoom(
-                                                            LatLng(result.latitude, result.longitude), 14.0
-                                                        )
-                                                    )
-                                                    mapSearchStatus.value = "تم العثور على المكان. حدد زوايا أرضك مباشرة على الخريطة."
+                                                    val target = LatLng(result.latitude, result.longitude)
+                                                    val map = mapState.value
+                                                    if (map != null) {
+                                                        map.animateCamera(CameraUpdateFactory.newLatLngZoom(target, 14.0))
+                                                    } else {
+                                                        pendingCameraTarget.value = target
+                                                    }
+                                                    mapSearchStatus.value = if (map != null) {
+                                                        "تم العثور على المكان. حدد زوايا أرضك مباشرة على الخريطة."
+                                                    } else {
+                                                        "تم العثور على المكان؛ سننتقل إليه عند جاهزية الخريطة."
+                                                    }
                                                 } else {
                                                     mapSearchStatus.value = "لم نعثر على المكان. جرّب اسم البلدية أو الولاية."
                                                 }
@@ -658,8 +664,8 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             listOf(
-                "map" to "خريطة الطرق",
-                "satellite" to "أقمار صناعية",
+                "map" to "طرق",
+                "satellite" to "فضائي",
                 "rgb" to "RGB",
                 "ndvi" to "NDVI",
                 "ndmi" to "NDMI"
