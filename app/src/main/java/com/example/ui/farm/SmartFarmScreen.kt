@@ -341,16 +341,16 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
                     else -> Unit
                 }
             }
+            // LifecycleRegistry synchronizes a newly added observer with the owner's
+            // current state and dispatches the required ON_CREATE/ON_START/ON_RESUME
+            // events. Do not call MapView.onStart()/onResume() manually here: doing so
+            // duplicates the lifecycle callbacks when AndroidView is created while
+            // the host is already STARTED or RESUMED.
             lifecycle.addObserver(observer)
-
-            // AndroidView can be created after the host has already reached RESUMED.
-            // In that case the observer will not receive the earlier CREATE/START/RESUME events.
-            if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
-                mapView.onStart()
-            }
-            if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
-                mapView.onResume()
-            }
+            android.util.Log.i(
+                "SmartFarmMap",
+                "MapView lifecycle observer attached at state: ${lifecycle.currentState}"
+            )
 
             onDispose {
                 lifecycle.removeObserver(observer)
