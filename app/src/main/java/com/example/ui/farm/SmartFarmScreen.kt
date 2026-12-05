@@ -139,7 +139,8 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
     val farmCropName = remember { mutableStateOf("") }
     val editingFarmId = remember { mutableStateOf<Long?>(null) }
     val boundarySource = remember { mutableStateOf("رسم على الخريطة") }
-    val selectedMapLayer = remember { mutableStateOf("map") }
+    val selectedBaseMap = remember { mutableStateOf("map") }
+    val selectedMapLayer = remember { mutableStateOf("none") }
     val rgbLayerState = remember { mutableStateOf<RasterLayer?>(null) }
     val ndviLayerState = remember { mutableStateOf<RasterLayer?>(null) }
     val ndmiLayerState = remember { mutableStateOf<RasterLayer?>(null) }
@@ -224,7 +225,7 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
         rgbLayerState.value?.setProperties(visibility("none"))
         ndviLayerState.value?.setProperties(visibility("none"))
         ndmiLayerState.value?.setProperties(visibility("none"))
-        selectedMapLayer.value = "map"
+        selectedMapLayer.value = "none"
         sentinelMetadata.value = null
         ndviMean.value = null
         ndmiMean.value = null
@@ -558,19 +559,19 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
             listOf("map" to "خريطة عادية", "satellite" to "صور الأقمار الصناعية").forEach { (mode, label) ->
                 Surface(
                     modifier = Modifier.weight(1f).height(46.dp).clickable {
-                        selectedMapLayer.value = mode
+                        selectedBaseMap.value = mode
                         esriLayerState.value?.setProperties(visibility(if (mode == "satellite") "visible" else "none"))
                         rgbLayerState.value?.setProperties(visibility("none"))
                         ndviLayerState.value?.setProperties(visibility("none"))
                         ndmiLayerState.value?.setProperties(visibility("none"))
                     },
-                    color = if (selectedMapLayer.value == mode) Color(0xFFDDF2E3) else MaterialTheme.colorScheme.surface,
+                    color = if (selectedBaseMap.value == mode) Color(0xFFDDF2E3) else MaterialTheme.colorScheme.surface,
                     shape = RoundedCornerShape(16.dp),
                     tonalElevation = 1.dp
                 ) {
                     Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
                         Text(label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold,
-                            color = if (selectedMapLayer.value == mode) Color(0xFF08763D) else MaterialTheme.colorScheme.onSurface)
+                            color = if (selectedBaseMap.value == mode) Color(0xFF08763D) else MaterialTheme.colorScheme.onSurface)
                     }
                 }
             }
@@ -583,7 +584,6 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
                 Surface(
                     modifier = Modifier.weight(1f).height(58.dp).clickable {
                         selectedMapLayer.value = mode
-                        esriLayerState.value?.setProperties(visibility("none"))
                         rgbLayerState.value?.setProperties(visibility(if (mode == "rgb") "visible" else "none"))
                         ndviLayerState.value?.setProperties(visibility(if (mode == "ndvi") "visible" else "none"))
                         ndmiLayerState.value?.setProperties(visibility(if (mode == "ndmi") "visible" else "none"))
