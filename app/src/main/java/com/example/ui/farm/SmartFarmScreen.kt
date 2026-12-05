@@ -422,9 +422,9 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
                         // MainActivity initializes MapLibre before Compose creates this view.
                         // Configure raster requests before constructing MapView.
                         HttpRequestUtil.setOkHttpClient(mapHttpClient)
-                        val mapOptions = MapLibreMapOptions.createFromAttributes(viewContext)
-                            .textureMode(true)
-                        MapView(viewContext, mapOptions).apply {
+                        // Match the working native diagnostic Activity exactly:
+                        // use MapView's default surface renderer instead of TextureView mode.
+                        MapView(viewContext).apply {
                             mapTileStatus.value = "تم إنشاء MapView؛ ننتظر تهيئة محرك الخريطة..."
                             android.util.Log.i("SmartFarmMap", "MapView created; renderer=" + org.maplibre.android.RenderingEngine.getCurrentType())
                             setOnTouchListener { view, event ->
