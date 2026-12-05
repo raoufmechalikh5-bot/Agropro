@@ -21,13 +21,23 @@ import org.maplibre.android.style.layers.PropertyFactory.visibility
 import org.maplibre.android.style.layers.RasterLayer
 import org.maplibre.android.style.layers.SymbolLayer
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import org.json.JSONArray
 import org.json.JSONObject
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Map
+import androidx.compose.material.icons.filled.Eco
+import androidx.compose.material.icons.filled.FileOpen
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.foundation.background
 import androidx.compose.foundation.rememberScrollState
@@ -480,22 +490,54 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
             }
         }
 
+        val mapTabSelected = selectedFarmSection.value == "map"
+        val analysisTabSelected = selectedFarmSection.value == "analysis"
+        val farmsTabSelected = selectedFarmSection.value == "farms"
+        val mapTabWeight = animateFloatAsState(if (mapTabSelected) 1.65f else 0.85f, spring(dampingRatio = 0.82f, stiffness = 420f), label = "farm_map_tab_width")
+        val analysisTabWeight = animateFloatAsState(if (analysisTabSelected) 1.65f else 0.85f, spring(dampingRatio = 0.82f, stiffness = 420f), label = "farm_analysis_tab_width")
+        val farmsTabWeight = animateFloatAsState(if (farmsTabSelected) 1.65f else 0.85f, spring(dampingRatio = 0.82f, stiffness = 420f), label = "farm_farms_tab_width")
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            listOf("farms" to "المزارع", "analysis" to "التحليل", "map" to "الخريطة").forEach { (tab, label) ->
+            listOf(
+                Triple("map", "الخريطة", Icons.Default.Map, mapTabWeight.value),
+                Triple("analysis", "التحليل", Icons.Default.Eco, analysisTabWeight.value),
+                Triple("farms", "المزارع", Icons.Default.FileOpen, farmsTabWeight.value)
+            ).forEach { (tab, label, tabIcon, tabWeight) ->
+                val selected = selectedFarmSection.value == tab
                 Surface(
-                    modifier = Modifier.weight(1f).height(48.dp).clickable {
-                        selectedFarmSection.value = tab
-
-                    },
-                    color = if (selectedFarmSection.value == tab) Color(0xFF168A43) else MaterialTheme.colorScheme.surfaceVariant,
-                    shape = RoundedCornerShape(24.dp)
+                    modifier = Modifier.weight(tabWeight).height(62.dp).clip(RoundedCornerShape(20.dp))
+                        .clickable { selectedFarmSection.value = tab },
+                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerLow,
+                    shape = RoundedCornerShape(20.dp),
+                    border = BorderStroke(1.dp, if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant)
                 ) {
-                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                        Text(label, fontWeight = FontWeight.Bold,
-                            color = if (selectedFarmSection.value == tab) Color.White else MaterialTheme.colorScheme.onSurface)
+                    Row(
+                        modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        Icon(
+                            tabIcon,
+                            contentDescription = label,
+                            tint = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(23.dp)
+                        )
+                        AnimatedVisibility(
+                            visible = selected,
+                            enter = fadeIn(spring()) + expandHorizontally(spring()),
+                            exit = fadeOut(spring()) + shrinkHorizontally(spring())
+                        ) {
+                            Text(
+                                text = label,
+                                modifier = Modifier.padding(start = 7.dp),
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onPrimary,
+                                style = MaterialTheme.typography.titleSmall,
+                                maxLines = 1
+                            )
+                        }
                     }
                 }
             }
