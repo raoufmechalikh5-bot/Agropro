@@ -159,25 +159,40 @@ fun SmartFarmScreen(farmDao: SmartFarmDao) {
                 val host = original.url.host
                 val isEsri = host == "services.arcgisonline.com"
                 val isOpenFreeMap = host == "tiles.openfreemap.org"
-                val request = if (isEsri || isOpenFreeMap) {
+                val isPlanetaryComputer = host == "planetarycomputer.microsoft.com"
+                val request = if (isEsri || isOpenFreeMap || isPlanetaryComputer) {
                     original.newBuilder()
                         .header("User-Agent", "AgroPro Android/1.0 (com.aistudio.applet.zhvnnf)")
                         .build()
                 } else original
                 val response = chain.proceed(request)
-                if (isEsri || isOpenFreeMap) {
-                    val provider = if (isEsri) "Esri" else "OpenFreeMap"
+                if (isEsri || isOpenFreeMap || isPlanetaryComputer) {
+                    val provider = when {
+                        isEsri -> "Esri"
+                        isOpenFreeMap -> "OpenFreeMap"
+                        else -> "Sentinel/Planetary Computer"
+                    }
                     val resource = when {
                         original.url.encodedPath.contains("/styles/") -> "style"
                         original.url.encodedPath.endsWith(".pbf") -> "vector tiles"
+                        original.url.encodedPath.contains("/item/tiles/") -> "Sentinel raster tile"
                         else -> "map resources"
                     }
-                    android.util.Log.i("SmartFarmMap", "$provider $resource response: HTTP \${response.code}")
-                    Handler(Looper.getMainLooper()).post {
-                        mapTileStatus.value = "$provider $resource: HTTP \${response.code}" +
-                            if (response.isSuccessful) " — استجابة ناجحة" else " — فشل الطلب"
-                        if (!response.isSuccessful) {
-                            mapLoadError.value = "تعذر تحميل موارد $provider (HTTP \${response.code})."
+                    if (!response.isSuccessful) {
+                        val message = "$provider $resource failed: HTTP ${response.code}, path=${original.url.encodedPath}"
+                        if (isPlanetaryComputer && response.code == 404) {
+                            // A tile outside a single STAC item's footprint can legitimately be empty.
+                            android.util.Log.w("SmartFarmMap", message)
+                        } else {
+                            android.util.Log.e("SmartFarmMap", message)
+                            Handler(Looper.getMainLooper()).post {
+                                mapTileStatus.value = "$provider $resource: HTTP ${response.code} — فشل الطلب"
+                                mapLoadError.value = "تعذر تحميل موارد $provider (HTTP ${response.code})."
+                            }
+                        }
+                    } else if (isOpenFreeMap && original.url.encodedPath.contains("/styles/")) {
+                        Handler(Looper.getMainLooper()).post {
+                            mapTileStatus.value = "تم تحميل نمط خريطة الطرق بنجاح."
                         }
                     }
                 }
@@ -1328,9 +1343,13 @@ private suspend fun searchLatestSentinelScene(points: List<LatLng>): SentinelSce
 }
 
 private fun addRasterLayerBelowLabels(style: Style, layer: RasterLayer) {
-    val firstSymbolLayerId = style.layers.firstOrNull { it is SymbolLayer }?.id
-    if (firstSymbolLayerId != null) {
-        style.addLayerBelow(layer, firstSymbolLayerId)
+    // Place imagery below the first line layer (roads/boundaries) so vector
+    // road strokes and all later symbol labels remain visible above the raster.
+    // Fall back to the first symbol layer for styles that contain no line layers.
+    val anchorLayerId = style.layers.firstOrNull { it is LineLayer }?.id
+        ?: style.layers.firstOrNull { it is SymbolLayer }?.id
+    if (anchorLayerId != null) {
+        style.addLayerBelow(layer, anchorLayerId)
     } else {
         style.addLayer(layer)
     }
