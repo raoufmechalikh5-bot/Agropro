@@ -217,10 +217,10 @@ fun SmartFarmScreen(farmDao: SmartFarmDao, farmNdviDao: FarmNdviDao) {
                             android.util.Log.e("SmartFarmMap", message)
                             Handler(Looper.getMainLooper()).post {
                                 if (isPlanetaryComputer && original.url.encodedPath.contains("/item/tiles/")) {
-                                    sentinelStatus.value = "تعذر تحميل طبقة Sentinel-2 (HTTP ${response.code})."
+                                    sentinelStatus.value = context.getString(R.string.sentinel_tile_http_error, response.code)
                                 } else {
-                                    mapTileStatus.value = "$provider $resource: HTTP ${response.code} — فشل الطلب"
-                                    mapLoadError.value = "تعذر تحميل موارد $provider (HTTP ${response.code})."
+                                    mapTileStatus.value = context.getString(R.string.map_resource_http_error, provider, resource, response.code)
+                                    mapLoadError.value = context.getString(R.string.map_provider_http_error, provider, response.code)
                                 }
                             }
                         }
@@ -231,13 +231,13 @@ fun SmartFarmScreen(farmDao: SmartFarmDao, farmNdviDao: FarmNdviDao) {
                             Handler(Looper.getMainLooper()).post {
                                 if (!sentinelTileReceived.value) {
                                     sentinelTileReceived.value = true
-                                    sentinelStatus.value = "تم استلام صور Sentinel-2 من الخدمة وبدأ عرض الطبقة."
+                                    sentinelStatus.value = context.getString(R.string.sentinel_tiles_received)
                                 }
                             }
                         }
                     } else if (isOpenFreeMap && original.url.encodedPath.contains("/styles/")) {
                         Handler(Looper.getMainLooper()).post {
-                            mapTileStatus.value = "تم تحميل نمط خريطة الطرق بنجاح."
+                            mapTileStatus.value = context.getString(R.string.map_style_loaded)
                         }
                     }
                 }
@@ -256,6 +256,7 @@ fun SmartFarmScreen(farmDao: SmartFarmDao, farmNdviDao: FarmNdviDao) {
     val clearSentinelAnalysis = {
         sentinelRequestId.value += 1
         isSearchingSentinel.value = false
+        isBuildingNdviSeries.value = false
         sentinelTileReceived.value = false
         rgbLayerState.value?.setProperties(visibility("none"))
         ndviLayerState.value?.setProperties(visibility("none"))
@@ -273,7 +274,7 @@ fun SmartFarmScreen(farmDao: SmartFarmDao, farmNdviDao: FarmNdviDao) {
         ndviStatus.value = ""
         ndmiStatus.value = ""
         comparisonStatus.value = ""
-        sentinelStatus.value = "تم تغيير المزرعة. ابحث عن أحدث صورة فضائية لهذه الحدود."
+        sentinelStatus.value = context.getString(R.string.sentinel_farm_changed)
     }
 
     val locationPermissionLauncher = rememberLauncherForActivityResult(
@@ -382,7 +383,7 @@ fun SmartFarmScreen(farmDao: SmartFarmDao, farmNdviDao: FarmNdviDao) {
         // Registered once per MapView. MapView clears pending callbacks in onDestroy(),
         // which FarmMapView's lifecycle effect calls on dispose.
         mapView.apply {
-            mapTileStatus.value = "تم إنشاء MapView؛ ننتظر تهيئة محرك الخريطة..."
+            mapTileStatus.value = context.getString(R.string.map_view_created)
             android.util.Log.i("SmartFarmMap", "MapView created; renderer=" + org.maplibre.android.RenderingEngine.getCurrentType())
             setOnTouchListener { view, event ->
                 when (event.actionMasked) {
@@ -395,7 +396,7 @@ fun SmartFarmScreen(farmDao: SmartFarmDao, farmNdviDao: FarmNdviDao) {
                 }
                 false
             }
-            mapTileStatus.value = "تم إنشاء عرض الخريطة؛ نطلب تهيئة كائن الخريطة..."
+            mapTileStatus.value = context.getString(R.string.map_view_waiting)
             addOnDidFailLoadingMapListener { errorMessage ->
                 mapLoadError.value = errorMessage
                 mapTileStatus.value = "فشل تحميل موارد الخريطة: " + errorMessage.take(100)
@@ -403,24 +404,24 @@ fun SmartFarmScreen(farmDao: SmartFarmDao, farmNdviDao: FarmNdviDao) {
             }
             addOnDidFinishLoadingStyleListener {
                 mapLoadError.value = ""
-                mapTileStatus.value = "تم تحميل نمط OpenFreeMap؛ ننتظر بيانات الطرق والأماكن..."
+                mapTileStatus.value = context.getString(R.string.map_style_waiting_tiles)
                 pendingCameraTarget.value?.let { target ->
                     mapState.value?.animateCamera(CameraUpdateFactory.newLatLngZoom(target, 14.0))
                     pendingCameraTarget.value = null
-                    mapSearchStatus.value = "تم الانتقال إلى الموقع الذي حددته."
+                    mapSearchStatus.value = context.getString(R.string.map_location_moved)
                 }
                 android.util.Log.i("SmartFarmMap", "OpenFreeMap style finished loading")
             }
             getMapAsync { map ->
                 android.util.Log.i("SmartFarmMap", "getMapAsync callback received")
-                mapTileStatus.value = "تم إنشاء كائن الخريطة؛ جارٍ تحميل النمط..."
+                mapTileStatus.value = context.getString(R.string.map_object_loading_style)
                 mapState.value = map
                 map.setMaxZoomPreference(19.0)
                 map.uiSettings.isLogoEnabled = false
                 try {
                     map.setStyle(Style.Builder().fromUri(FARM_OPENFREEMAP_STYLE_URI)) { style ->
                         mapLoadError.value = ""
-                        mapTileStatus.value = "تم تحميل خريطة الطرق؛ جارٍ تجهيز طبقة الأقمار الصناعية..."
+                        mapTileStatus.value = context.getString(R.string.map_roads_ready)
                         val esriTiles = TileSet(
                             "2.0.0",
                             "https://services.arcgisonline.com/arcgis/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
@@ -492,8 +493,8 @@ fun SmartFarmScreen(farmDao: SmartFarmDao, farmNdviDao: FarmNdviDao) {
                         }
                     }
                 } catch (error: Exception) {
-                    mapLoadError.value = error.message ?: "حدث خطأ أثناء تهيئة نمط الخريطة."
-                    mapTileStatus.value = "تعذر إعداد نمط الخريطة: " + (error.message ?: "خطأ غير معروف").take(100)
+                    mapLoadError.value = error.message ?: context.getString(R.string.map_style_init_error)
+                    mapTileStatus.value = context.getString(R.string.map_style_setup_error, (error.message ?: context.getString(R.string.generic_unknown_error)).take(100))
                     android.util.Log.e("SmartFarmMap", "Map style initialization failed", error)
                 }
             }
@@ -1066,7 +1067,7 @@ fun SmartFarmScreen(farmDao: SmartFarmDao, farmNdviDao: FarmNdviDao) {
                                 val requestId = sentinelRequestId.value
                                 isSearchingSentinel.value = true
                                 sentinelTileReceived.value = false
-                                sentinelStatus.value = "جارٍ البحث في أرشيف Sentinel-2..."
+                                sentinelStatus.value = context.getString(R.string.sentinel_searching)
                                 ndviStatus.value = ""
                                 ndmiStatus.value = ""
                                 ndviMean.value = null
@@ -1077,7 +1078,7 @@ fun SmartFarmScreen(farmDao: SmartFarmDao, farmNdviDao: FarmNdviDao) {
                                 previousScene.value = null
                                 previousNdviMean.value = null
                                 previousNdmiMean.value = null
-                                comparisonStatus.value = "جارٍ البحث عن صورة سابقة للمقارنة..."
+                                comparisonStatus.value = context.getString(R.string.sentinel_previous_loading)
                                 try {
                                     val result = searchLatestSentinelScene(boundaryPoints.toList(), context)
                                     if (sentinelRequestId.value != requestId) return@launch
@@ -1093,7 +1094,7 @@ fun SmartFarmScreen(farmDao: SmartFarmDao, farmNdviDao: FarmNdviDao) {
                                     } else {
                                         sentinelStatus.value = "تم العثور على المشهد، لكن الخريطة لم تكتمل بعد. أعد المحاولة بعد تحميلها."
                                     }
-                                    ndviStatus.value = "جارٍ حساب متوسط NDVI داخل حدود المزرعة..."
+                                    ndviStatus.value = context.getString(R.string.ndvi_mean_loading)
                                     try {
                                         val stats = calculateSentinelIndexStats(
                                             boundaryPoints.toList(),
@@ -1107,14 +1108,14 @@ fun SmartFarmScreen(farmDao: SmartFarmDao, farmNdviDao: FarmNdviDao) {
                                         ndviStats.value = stats
                                         ndviMean.value = stats.mean
                                         ndviZones.value = calculateNdviZones(boundaryPoints.toList(), result.sceneId)
-                                        ndviStatus.value = "اكتمل حساب مؤشر الغطاء النباتي."
+                                        ndviStatus.value = context.getString(R.string.ndvi_mean_complete)
                                     } catch (analysisError: Exception) {
                                         if (sentinelRequestId.value == requestId) {
                                             ndviStatus.value = analysisError.message ?: "تعذر حساب متوسط NDVI."
                                         }
                                     }
                                     if (sentinelRequestId.value != requestId) return@launch
-                                    ndmiStatus.value = "جارٍ حساب مؤشر رطوبة الغطاء النباتي NDMI..."
+                                    ndmiStatus.value = context.getString(R.string.ndmi_mean_loading)
                                     try {
                                         val stats = calculateSentinelIndexStats(
                                             boundaryPoints.toList(),
@@ -1127,7 +1128,7 @@ fun SmartFarmScreen(farmDao: SmartFarmDao, farmNdviDao: FarmNdviDao) {
                                         if (sentinelRequestId.value != requestId) return@launch
                                         ndmiStats.value = stats
                                         ndmiMean.value = stats.mean
-                                        ndmiStatus.value = "اكتمل حساب مؤشر NDMI."
+                                        ndmiStatus.value = context.getString(R.string.ndmi_mean_complete)
                                     } catch (analysisError: Exception) {
                                         if (sentinelRequestId.value == requestId) {
                                             ndmiStatus.value = analysisError.message ?: "تعذر حساب متوسط NDMI."
@@ -1144,11 +1145,12 @@ fun SmartFarmScreen(farmDao: SmartFarmDao, farmNdviDao: FarmNdviDao) {
                                         val previousNdmi = calculateSentinelIndexStats(boundaryPoints.toList(), previous.sceneId, "B8A", "B11", "%28B8A-B11%29%2F%28B8A%2BB11%29", context).mean
                                         if (sentinelRequestId.value != requestId) return@launch
                                         previousNdmiMean.value = previousNdmi
-                                        comparisonStatus.value = "اكتملت مقارنة المشهدين."
+                                        comparisonStatus.value = context.getString(R.string.sentinel_comparison_complete)
                                     } catch (comparisonError: Exception) {
                                         if (sentinelRequestId.value == requestId) {
                                             previousScene.value = null
                                             previousNdviMean.value = null
+                                            ndviZones.value = null
                                             previousNdmiMean.value = null
                                             comparisonStatus.value = comparisonError.message ?: "لا تتوفر صورة سابقة صالحة للمقارنة حالياً."
                                         }
@@ -1168,7 +1170,7 @@ fun SmartFarmScreen(farmDao: SmartFarmDao, farmNdviDao: FarmNdviDao) {
                     modifier = Modifier.fillMaxWidth(),
                     enabled = !isSearchingSentinel.value
                 ) {
-                    Text(if (isSearchingSentinel.value) "جارٍ البحث..." else "البحث عن أحدث صورة فضائية")
+                    Text(if (isSearchingSentinel.value) stringResource(R.string.sentinel_searching_short) else stringResource(R.string.sentinel_search_latest))
                 }
                 Text(sentinelStatus.value, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 sentinelMetadata.value?.let { scene ->
@@ -1298,7 +1300,7 @@ fun SmartFarmScreen(farmDao: SmartFarmDao, farmNdviDao: FarmNdviDao) {
                             if (previousSceneSnapshot != null && previousNdviSnapshot != null && currentNdviSnapshot != null) {
                                 Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(MaterialTheme.colorScheme.outlineVariant))
                                 Text("مقارنة مع صورة سابقة", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                                Text("الصورة السابقة: " + previousSceneSnapshot.acquiredAt + " · غيوم " + (previousSceneSnapshot.cloudCover?.let { String.format(java.util.Locale.US, "%.1f%%", it) } ?: "غير متاحة"), style = MaterialTheme.typography.bodySmall)
+                                Text("الصورة السابقة: " + previousSceneSnapshot.acquiredAt + " · غيوم " + (previousSceneSnapshot.cloudCover?.let { String.format(java.util.Locale.US, "%.1f%%", it) } ?: "غير متاحة") + (previousSceneSnapshot.farmCloudPercent?.let { " · " + context.getString(R.string.farm_cloud_percent, it) } ?: ""), style = MaterialTheme.typography.bodySmall)
                                 val ndviDelta = currentNdviSnapshot - previousNdviSnapshot
                                 Text("NDVI: " + String.format(java.util.Locale.US, "%.3f", previousNdviSnapshot) + " ← " + String.format(java.util.Locale.US, "%.3f", currentNdviSnapshot) + " (" + (if (ndviDelta >= 0) "+" else "") + String.format(java.util.Locale.US, "%.3f", ndviDelta) + ")", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
                                 val previousNdmiSnapshot = previousNdmiMean.value
@@ -1850,7 +1852,7 @@ private fun firstHistogramCounts(statistics: JSONObject, preferredKey: String? =
     return candidates.firstOrNull { it.first.contains("B08", ignoreCase = true) &&
         it.first.contains("B04", ignoreCase = true) }?.second
         ?: candidates.singleOrNull()?.second
-        ?: candidates.firstOrNull()?.second
+        ?: null
 }
 
 /** Cloud/shadow/snow percentage within the farm polygon, based on Sentinel-2 SCL classes. */
