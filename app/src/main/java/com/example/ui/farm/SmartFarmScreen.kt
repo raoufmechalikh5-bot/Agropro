@@ -14,6 +14,7 @@ import android.os.Looper
 import java.net.URL
 import java.net.HttpURLConnection
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import org.maplibre.android.style.sources.TileSet
 import org.maplibre.android.style.sources.RasterSource
@@ -1877,6 +1878,8 @@ private suspend fun calculateFarmCloudPercent(points: List<LatLng>, itemId: Stri
             if (total <= 0.0) return@withContext null
             val bad = c(3) + c(8) + c(9) + c(10) + c(11)
             (bad / total * 100.0).takeIf { it.isFinite() }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (_: Exception) {
             null
         }
@@ -1912,6 +1915,8 @@ private suspend fun calculateNdviZones(points: List<LatLng>, itemId: String): Nd
             val medium = ((NDVI_WEAK_MAX_BIN + 1)..NDVI_MEDIUM_MAX_BIN).sumOf { c(it) }
             val good = ((NDVI_MEDIUM_MAX_BIN + 1)..19).sumOf { c(it) }
             NdviZones(weak / total * 100.0, medium / total * 100.0, good / total * 100.0)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (_: Exception) {
             null
         }
@@ -1938,6 +1943,8 @@ private suspend fun buildNdviSeries(
                 points, scene.sceneId, "B04", "B08",
                 "%28B08-B04%29%2F%28B08%2BB04%29", context
             ).mean
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (_: Exception) {
             continue
         }
