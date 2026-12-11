@@ -98,4 +98,9 @@
     <string name="farm_boundary_file_read_failed">Could not read the boundary file.</string>
     <string name="farm_save_failed">Could not save farm data. Please try again.</string>
     <string name="farm_delete_failed">Could not delete the farm. Please try again.</string>
+    <string name="map_load_failed">Map resources failed to load: %1$s</string>
+    <string name="sentinel_boundary_required">Draw the farm boundary or open a saved farm first.</string>
+    <string name="sentinel_scene_ready">Scene found and RGB, NDVI and NDMI layers prepared. Checking that map imagery is arriving...</string>
+    <string name="sentinel_map_not_ready">Scene found, but the map is not ready yet. Try again after it finishes loading.</string>
+    <string name="sentinel_fetch_failed">Could not retrieve satellite data right now.</string>
 </resources>
