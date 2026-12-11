@@ -98,4 +98,9 @@
     <string name="farm_boundary_file_read_failed">تعذر قراءة ملف الحدود</string>
     <string name="farm_save_failed">تعذر حفظ بيانات المزرعة. حاول مرة أخرى.</string>
     <string name="farm_delete_failed">تعذر حذف المزرعة. حاول مرة أخرى.</string>
+    <string name="map_load_failed">فشل تحميل موارد الخريطة: %1$s</string>
+    <string name="sentinel_boundary_required">ارسم حدود المزرعة أو افتح مزرعة محفوظة أولاً.</string>
+    <string name="sentinel_scene_ready">تم العثور على المشهد وتجهيز طبقات RGB وNDVI وNDMI. نتحقق الآن من وصول صور الخريطة...</string>
+    <string name="sentinel_map_not_ready">تم العثور على المشهد، لكن الخريطة لم تكتمل بعد. أعد المحاولة بعد تحميلها.</string>
+    <string name="sentinel_fetch_failed">تعذر جلب بيانات القمر الصناعي حالياً.</string>
 </resources>
