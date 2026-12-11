@@ -98,4 +98,9 @@
     <string name="farm_boundary_file_read_failed">Impossible de lire le fichier de limites.</string>
     <string name="farm_save_failed">Impossible d’enregistrer les données de la ferme. Réessayez.</string>
     <string name="farm_delete_failed">Impossible de supprimer la ferme. Réessayez.</string>
+    <string name="map_load_failed">Échec du chargement des ressources cartographiques : %1$s</string>
+    <string name="sentinel_boundary_required">Dessinez les limites de la ferme ou ouvrez d’abord une ferme enregistrée.</string>
+    <string name="sentinel_scene_ready">Scène trouvée ; couches RGB, NDVI et NDMI préparées. Vérification de la réception des tuiles...</string>
+    <string name="sentinel_map_not_ready">Scène trouvée, mais la carte n’est pas encore prête. Réessayez après son chargement.</string>
+    <string name="sentinel_fetch_failed">Impossible de récupérer les données satellite pour le moment.</string>
 </resources>
