@@ -109,3 +109,16 @@ interface SmartFarmDao {
     @Query("DELETE FROM smart_farms WHERE id = :id")
     suspend fun deleteFarm(id: Long)
 }
+
+
+@Dao
+interface FarmNdviDao {
+    @Query("SELECT * FROM farm_ndvi_history WHERE farmId = :farmId ORDER BY sceneDate ASC")
+    fun observe(farmId: Long): Flow<List<FarmNdviPointEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAll(points: List<FarmNdviPointEntity>)
+
+    @Query("DELETE FROM farm_ndvi_history WHERE farmId = :farmId")
+    suspend fun clear(farmId: Long)
+}

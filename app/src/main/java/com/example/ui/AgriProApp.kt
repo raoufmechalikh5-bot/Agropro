@@ -650,7 +650,7 @@ fun AgriProApp() {
                                 AgriWeatherScreen()
                             }
                             composable("smart_farm") {
-                                SmartFarmScreen(farmDao = database.smartFarmDao())
+                                SmartFarmScreen(farmDao = database.smartFarmDao(), farmNdviDao = database.farmNdviDao())
                             }
                             composable(AgriDestination.FertilizerCalculator.route) {
                                 UnifiedAgronomyScreen(
