@@ -1533,6 +1533,7 @@ fun SmartFarmScreen(farmDao: SmartFarmDao, farmNdviDao: FarmNdviDao) {
                                 scope.launch {
                                     try {
                                         farmDao.deleteFarm(farm.id)
+                                        farmNdviDao.clear(farm.id)
                                         if (editingFarmId.value == farm.id) {
                                             clearSentinelAnalysis()
                                             editingFarmId.value = null
@@ -1792,6 +1793,10 @@ private fun updateSentinelMapLayers(
     addRasterLayerBelowLabels(style, rgbLayer)
     addRasterLayerBelowLabels(style, ndviLayer)
     addRasterLayerBelowLabels(style, ndmiLayer)
+    // Re-apply the stored opacity after insertion so refreshed layers keep the user's setting.
+    rgbLayer.setProperties(rasterOpacity(opacity))
+    ndviLayer.setProperties(rasterOpacity(opacity))
+    ndmiLayer.setProperties(rasterOpacity(opacity))
     return Triple(rgbLayer, ndviLayer, ndmiLayer)
 }
 
