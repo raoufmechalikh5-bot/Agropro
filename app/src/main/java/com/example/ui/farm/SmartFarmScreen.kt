@@ -399,7 +399,7 @@ fun SmartFarmScreen(farmDao: SmartFarmDao, farmNdviDao: FarmNdviDao) {
             mapTileStatus.value = context.getString(R.string.map_view_waiting)
             addOnDidFailLoadingMapListener { errorMessage ->
                 mapLoadError.value = errorMessage
-                mapTileStatus.value = "فشل تحميل موارد الخريطة: " + errorMessage.take(100)
+                mapTileStatus.value = context.getString(R.string.map_load_failed, errorMessage.take(100))
                 android.util.Log.e("SmartFarmMap", "MapLibre loading failed: $errorMessage")
             }
             addOnDidFinishLoadingStyleListener {
@@ -1061,7 +1061,7 @@ fun SmartFarmScreen(farmDao: SmartFarmDao, farmNdviDao: FarmNdviDao) {
                 Button(
                     onClick = {
                         if (boundaryPoints.size < 3) {
-                            sentinelStatus.value = "ارسم حدود المزرعة أو افتح مزرعة محفوظة أولاً."
+                            sentinelStatus.value = context.getString(R.string.sentinel_boundary_required)
                         } else {
                             scope.launch {
                                 val requestId = sentinelRequestId.value
@@ -1090,9 +1090,9 @@ fun SmartFarmScreen(farmDao: SmartFarmDao, farmNdviDao: FarmNdviDao) {
                                         rgbLayerState.value = layers.first
                                         ndviLayerState.value = layers.second
                                         ndmiLayerState.value = layers.third
-                                        sentinelStatus.value = "تم العثور على المشهد وتجهيز طبقات RGB وNDVI وNDMI. نتحقق الآن من وصول صور الخريطة..."
+                                        sentinelStatus.value = context.getString(R.string.sentinel_scene_ready)
                                     } else {
-                                        sentinelStatus.value = "تم العثور على المشهد، لكن الخريطة لم تكتمل بعد. أعد المحاولة بعد تحميلها."
+                                        sentinelStatus.value = context.getString(R.string.sentinel_map_not_ready)
                                     }
                                     ndviStatus.value = context.getString(R.string.ndvi_mean_loading)
                                     try {
@@ -1157,7 +1157,7 @@ fun SmartFarmScreen(farmDao: SmartFarmDao, farmNdviDao: FarmNdviDao) {
                                     }
                                 } catch (error: Exception) {
                                     if (sentinelRequestId.value == requestId) {
-                                        sentinelStatus.value = error.message ?: "تعذر جلب بيانات القمر الصناعي حالياً."
+                                        sentinelStatus.value = error.message ?: context.getString(R.string.sentinel_fetch_failed)
                                     }
                                 } finally {
                                     if (sentinelRequestId.value == requestId) {
