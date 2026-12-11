@@ -1279,7 +1279,8 @@ fun SmartFarmScreen(farmDao: SmartFarmDao, farmNdviDao: FarmNdviDao) {
                                     }
                                 }
                                 Text("ألوان NDMI: الأحمر قيمة أقل · الأزرق قيمة أعلى", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            } else if (ndmiStatus.value.isNotBlank()) {
+                            }
+                            if (ndmiMean.value == null && ndmiStatus.value.isNotBlank()) {
                                 Text(ndmiStatus.value, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             if (ndviStats.value != null || ndmiStats.value != null) {
