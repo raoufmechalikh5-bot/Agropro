@@ -15,9 +15,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         PesticideNoteEntity::class,
         CustomAgrochemicalEntity::class,
         FertilizerCalculationEntity::class,
-        FarmEntity::class
+        FarmEntity::class,
+        FarmNdviPointEntity::class
     ],
-    version = 6,
+    version = 7,
     exportSchema = false
 )
 abstract class AgriProDatabase : RoomDatabase() {
@@ -28,6 +29,7 @@ abstract class AgriProDatabase : RoomDatabase() {
     abstract fun customAgrochemicalDao(): CustomAgrochemicalDao
     abstract fun fertilizerCalculationDao(): FertilizerCalculationDao
     abstract fun smartFarmDao(): SmartFarmDao
+    abstract fun farmNdviDao(): FarmNdviDao
 
     companion object {
         val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -121,6 +123,17 @@ abstract class AgriProDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS farm_ndvi_history (" +
+                        "farmId INTEGER NOT NULL, sceneDate TEXT NOT NULL, " +
+                        "ndviMean REAL NOT NULL, farmCloudPercent REAL, savedAt INTEGER NOT NULL, " +
+                        "PRIMARY KEY(farmId, sceneDate))"
+                )
+            }
+        }
+
         @Volatile
         private var INSTANCE: AgriProDatabase? = null
 
@@ -131,7 +144,7 @@ abstract class AgriProDatabase : RoomDatabase() {
                     AgriProDatabase::class.java,
                     "agripro_field_db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
                     .build()
                     .also { INSTANCE = it }
             }
