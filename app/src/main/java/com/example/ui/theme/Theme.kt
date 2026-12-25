@@ -64,12 +64,18 @@ private val DarkAgriSemanticColors = AgriSemanticColors(
 )
 
 val LocalAgriSemanticColors = staticCompositionLocalOf { LightAgriSemanticColors }
+val LocalBottomBarClearance = staticCompositionLocalOf { 0.dp }
 
 object AgriTheme {
     val semantic: AgriSemanticColors
         @Composable
         @ReadOnlyComposable
         get() = LocalAgriSemanticColors.current
+
+    val bottomBarClearance
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalBottomBarClearance.current
 }
 
 private val AgriProDarkColorScheme = darkColorScheme(
@@ -127,9 +133,9 @@ private val AgriProLightColorScheme = lightColorScheme(
 )
 
 val AgriProShapes = Shapes(
-    small = RoundedCornerShape(10.dp),
+    small = RoundedCornerShape(12.dp),
     medium = RoundedCornerShape(16.dp),
-    large = RoundedCornerShape(24.dp),
+    large = RoundedCornerShape(22.dp),
     extraLarge = RoundedCornerShape(28.dp)
 )
 

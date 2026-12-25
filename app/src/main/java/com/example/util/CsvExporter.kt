@@ -9,14 +9,15 @@ import java.io.OutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.UUID
 
 object CsvExporter {
-    private val dateFormatter = SimpleDateFormat("yyyy-MM-dd", Locale.US)
 
     fun buildExperimentCsv(
         experiment: ExperimentEntity,
         measurements: List<MeasurementEntity>
     ): String {
+        val dateFormatter = SimpleDateFormat("yyyy-MM-dd", Locale.US)
         val sb = StringBuilder()
         // UTF-8 BOM so Microsoft Excel renders Arabic text cleanly
         sb.append('\uFEFF')
@@ -70,6 +71,8 @@ object CsvExporter {
 }
 
 object PhotoStorageHelper {
+    private fun uniqueSuffix(): String = "${System.currentTimeMillis()}_${UUID.randomUUID().toString().take(8)}"
+
     fun copyUriToInternalFiles(
         context: Context,
         sourceUri: Uri,
@@ -77,12 +80,12 @@ object PhotoStorageHelper {
     ): String? {
         return try {
             val dir = File(context.filesDir, folder).apply { mkdirs() }
-            val dest = File(dir, "photo_${System.currentTimeMillis()}.jpg")
+            val dest = File(dir, "photo_${uniqueSuffix()}.jpg")
             context.contentResolver.openInputStream(sourceUri)?.use { input ->
                 dest.outputStream().use { output ->
                     input.copyTo(output)
                 }
-            }
+            } ?: return null
             dest.absolutePath
         } catch (_: Exception) {
             null
@@ -96,7 +99,7 @@ object PhotoStorageHelper {
     ): String? {
         return try {
             val dir = File(context.filesDir, folder).apply { mkdirs() }
-            val dest = File(dir, "diag_${System.currentTimeMillis()}.jpg")
+            val dest = File(dir, "diag_${uniqueSuffix()}.jpg")
             dest.outputStream().use { output ->
                 bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 88, output)
             }
@@ -108,6 +111,6 @@ object PhotoStorageHelper {
 
     fun createTempCameraFile(context: Context): File {
         val dir = File(context.cacheDir, "camera").apply { mkdirs() }
-        return File(dir, "capture_${System.currentTimeMillis()}.jpg")
+        return File(dir, "capture_${uniqueSuffix()}.jpg")
     }
 }

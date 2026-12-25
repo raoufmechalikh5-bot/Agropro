@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -32,7 +33,6 @@ import androidx.compose.material.icons.filled.BookmarkAdded
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.Eco
 import androidx.compose.material.icons.filled.Grass
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Inventory2
@@ -44,7 +44,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
@@ -71,7 +70,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
@@ -85,12 +83,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.data.local.FertilizerCalculationEntity
 import com.example.ui.theme.AgriTheme
+import com.example.ui.weather.WeatherContextBanner
+import com.example.ui.weather.WeatherContextMode
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlin.math.ceil
-import com.example.ui.weather.WeatherContextBanner
-import com.example.ui.weather.WeatherContextMode
 
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -103,6 +101,7 @@ fun FertilizerCalculatorScreen(
     val savedCalculations by viewModel.savedCalculations.collectAsStateWithLifecycle()
     val focusManager = LocalFocusManager.current
     var cropDropdownExpanded by remember { mutableStateOf(false) }
+    val bottomClearance = AgriTheme.bottomBarClearance
 
     Box(
         modifier = modifier.fillMaxSize(),
@@ -111,25 +110,23 @@ fun FertilizerCalculatorScreen(
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .widthIn(max = 760.dp),
-            contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 120.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+                .widthIn(max = 760.dp)
+                .navigationBarsPadding(),
+            contentPadding = PaddingValues(start = 16.dp, top = 12.dp, end = 16.dp, bottom = bottomClearance),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-                     item {
-                WeatherContextBanner(mode = WeatherContextMode.FERTILIZER)
-            }
-
             item {
-                FertilizerHeroHeader()
+                WeatherContextBanner(mode = WeatherContextMode.FERTILIZER)
             }
 
             // Crop Type & Stage Input Card
             item {
-                ElevatedCard(
+                Card(
                     shape = MaterialTheme.shapes.large,
-                    colors = CardDefaults.elevatedCardColors(
+                    colors = CardDefaults.cardColors(
                         containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
                     ),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
@@ -146,7 +143,7 @@ fun FertilizerCalculatorScreen(
                                 tint = MaterialTheme.colorScheme.primary
                             )
                             Text(
-                                text = "1. اختيار نوع المحصول ومرحلة النمو",
+                                text = "المحصول ومرحلة النمو",
                                 style = MaterialTheme.typography.titleMedium
                             )
                         }
@@ -163,6 +160,7 @@ fun FertilizerCalculatorScreen(
                                 trailingIcon = {
                                     ExposedDropdownMenuDefaults.TrailingIcon(expanded = cropDropdownExpanded)
                                 },
+                                shape = MaterialTheme.shapes.small,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .menuAnchor(MenuAnchorType.PrimaryNotEditable)
@@ -185,34 +183,9 @@ fun FertilizerCalculatorScreen(
                             }
                         }
 
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            items(FertilizerCrop.entries) { crop ->
-                                FilterChip(
-                                    selected = state.selectedCrop == crop,
-                                    onClick = { viewModel.selectCrop(crop) },
-                                    label = {
-                                        Text(
-                                            text = crop.titleAr.substringBefore(" ("),
-                                            maxLines = 1
-                                        )
-                                    },
-                                    leadingIcon = if (state.selectedCrop == crop) {
-                                        {
-                                            Icon(
-                                                imageVector = Icons.Default.Eco,
-                                                contentDescription = null,
-                                                modifier = Modifier.size(16.dp)
-                                            )
-                                        }
-                                    } else null,
-                                    modifier = Modifier.testTag("fertilizer_crop_chip_${crop.name}")
-                                )
-                            }
-                        }
-
                         Text(
                             text = stringResource(R.string.fertilizer_calc_stage_label),
-                            style = MaterialTheme.typography.labelLarge,
+                            style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
 
@@ -232,11 +205,12 @@ fun FertilizerCalculatorScreen(
 
             // Area Size Input Card
             item {
-                ElevatedCard(
+                Card(
                     shape = MaterialTheme.shapes.large,
-                    colors = CardDefaults.elevatedCardColors(
+                    colors = CardDefaults.cardColors(
                         containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
                     ),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
@@ -253,7 +227,7 @@ fun FertilizerCalculatorScreen(
                                 tint = MaterialTheme.colorScheme.secondary
                             )
                             Text(
-                                text = "2. تحديد مساحة الأرض",
+                                text = "مساحة الأرض",
                                 style = MaterialTheme.typography.titleMedium
                             )
                         }
@@ -482,59 +456,6 @@ fun FertilizerCalculatorScreen(
 }
 
 @Composable
-private fun FertilizerHeroHeader() {
-    Surface(
-        shape = MaterialTheme.shapes.large,
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(
-                    Brush.horizontalGradient(
-                        colors = listOf(
-                            MaterialTheme.colorScheme.primaryContainer,
-                            MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.75f)
-                        )
-                    )
-                )
-                .padding(16.dp)
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Surface(
-                    color = MaterialTheme.colorScheme.primary,
-                    shape = CircleShape,
-                    modifier = Modifier.size(48.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Default.Grass,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onPrimary
-                        )
-                    }
-                }
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        text = stringResource(R.string.fertilizer_calc_title),
-                        style = MaterialTheme.typography.titleLarge,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer
-                    )
-                    Text(
-                        text = stringResource(R.string.fertilizer_calc_subtitle),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
 private fun NpkRecommendationCard(
     crop: FertilizerCrop,
     stage: FertilizerStage,
@@ -714,28 +635,29 @@ private fun NpkProportionStackedBar(
             val pWidth = size.width * (pShare / total)
             val kWidth = (size.width - nWidth - pWidth).coerceAtLeast(0f)
 
-            var currentX = 0f
+            // Draw from right edge for RTL consistency with Arabic labels
+            var rightEdge = size.width
             if (nWidth > 0f) {
+                rightEdge -= nWidth
                 drawRect(
                     color = nColor,
-                    topLeft = Offset(currentX, 0f),
+                    topLeft = Offset(rightEdge, 0f),
                     size = Size(nWidth, size.height)
                 )
-                currentX += nWidth
             }
             if (pWidth > 0f) {
+                rightEdge -= pWidth
                 drawRect(
                     color = pColor,
-                    topLeft = Offset(currentX, 0f),
+                    topLeft = Offset(rightEdge, 0f),
                     size = Size(pWidth, size.height)
                 )
-                currentX += pWidth
             }
             if (kWidth > 0f) {
                 drawRect(
                     color = kColor,
-                    topLeft = Offset(currentX, 0f),
-                    size = Size(kWidth, size.height)
+                    topLeft = Offset(0f, 0f),
+                    size = Size(rightEdge.coerceAtLeast(0f), size.height)
                 )
             }
         }
@@ -835,11 +757,12 @@ private fun CommercialFertilizerBreakdownCard(
     crop: FertilizerCrop,
     result: FertilizerNpkResult
 ) {
-    ElevatedCard(
+    Card(
         shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.elevatedCardColors(
+        colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
         ),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("fertilizer_commercial_card")

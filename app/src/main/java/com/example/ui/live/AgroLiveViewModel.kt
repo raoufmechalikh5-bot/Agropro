@@ -11,6 +11,9 @@ import com.google.firebase.ai.type.LiveSession
 import com.google.firebase.ai.type.PublicPreviewAPI
 import com.google.firebase.ai.type.ResponseModality
 import com.google.firebase.ai.type.liveGenerationConfig
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -30,6 +33,7 @@ class AgroLiveViewModel : ViewModel() {
     private val _uiState = MutableStateFlow(AgroLiveUiState())
     val uiState: StateFlow<AgroLiveUiState> = _uiState.asStateFlow()
     private var liveSession: LiveSession? = null
+    private val cleanupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     fun connect() {
         if (_uiState.value.connecting || _uiState.value.connected) return
@@ -97,8 +101,12 @@ class AgroLiveViewModel : ViewModel() {
     }
 
     fun sendVideoFrame(bitmap: Bitmap) {
-        if (!_uiState.value.connected || !_uiState.value.cameraEnabled) return
-        viewModelScope.launch {
+        val session = liveSession
+        if (session == null || !_uiState.value.connected || !_uiState.value.cameraEnabled) {
+            bitmap.recycle()
+            return
+        }
+        viewModelScope.launch(Dispatchers.Default) {
             var scaled: Bitmap? = null
             try {
                 val scale = minOf(1f, 768f / maxOf(bitmap.width, bitmap.height))
@@ -112,7 +120,7 @@ class AgroLiveViewModel : ViewModel() {
                 } else bitmap
                 val output = ByteArrayOutputStream()
                 scaled.compress(Bitmap.CompressFormat.JPEG, 78, output)
-                liveSession?.sendVideoRealtime(InlineData(output.toByteArray(), "image/jpeg"))
+                session.sendVideoRealtime(InlineData(output.toByteArray(), "image/jpeg"))
             } catch (_: Exception) {
                 // A missed frame should not interrupt the audio conversation.
             } finally {
@@ -123,16 +131,13 @@ class AgroLiveViewModel : ViewModel() {
     }
 
     fun endSession() {
-        liveSession?.let { session ->
-            try {
-                session.stopAudioConversation()
-                viewModelScope.launch { runCatching { session.close() } }
-            } catch (_: Exception) {
-                // Session may already be closed by the server.
-            }
-        }
+        val session = liveSession
         liveSession = null
         _uiState.value = AgroLiveUiState()
+        if (session != null) {
+            runCatching { session.stopAudioConversation() }
+            cleanupScope.launch { runCatching { session.close() } }
+        }
     }
 
     override fun onCleared() {

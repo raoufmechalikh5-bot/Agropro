@@ -1,5 +1,6 @@
 package com.example.ui.calculator
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -21,7 +23,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Agriculture
-import androidx.compose.material.icons.filled.Calculate
 import androidx.compose.material.icons.filled.Grass
 import androidx.compose.material.icons.filled.Science
 import androidx.compose.material.icons.filled.TipsAndUpdates
@@ -30,7 +31,6 @@ import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
@@ -41,6 +41,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -60,6 +63,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.catalog.AgronomyCalculationResult
@@ -69,11 +73,10 @@ import com.example.data.catalog.CropProfile
 import com.example.data.catalog.GrowthStage
 import com.example.data.catalog.IrrigationMethod
 import com.example.ui.theme.AgriTheme
-import java.util.Locale
-import kotlin.math.max
 import com.example.ui.weather.WeatherContextBanner
 import com.example.ui.weather.WeatherContextMode
-
+import java.util.Locale
+import kotlin.math.max
 
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -87,6 +90,7 @@ fun CalculatorScreen(
     val focusManager = LocalFocusManager.current
     var cropExpanded by remember { mutableStateOf(false) }
     var stageExpanded by remember { mutableStateOf(false) }
+    val bottomClearance = AgriTheme.bottomBarClearance
 
     Box(
         modifier = modifier.fillMaxSize(),
@@ -95,69 +99,20 @@ fun CalculatorScreen(
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .widthIn(max = 760.dp),
-contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 120.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+                .widthIn(max = 760.dp)
+                .navigationBarsPadding(),
+            contentPadding = PaddingValues(start = 16.dp, top = 12.dp, end = 16.dp, bottom = bottomClearance),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-                       item {
-                WeatherContextBanner(mode = WeatherContextMode.IRRIGATION)
-            }
-
             item {
-                Surface(
-                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
-                    shape = MaterialTheme.shapes.large,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier.padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Calculate,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary
-                        )
-                        Column {
-                            Text(
-                                text = "حاسبة التسميد والري الذكية",
-                                style = MaterialTheme.typography.titleLarge
-                            )
-                            Text(
-                                text = "حساب دقيق لوحدات NPK وحجم مياه الري وفق تحليل التربة والمرحلة الفينولوجية",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                }
-            }
-
-            if (onOpenNpkCalculator != null) {
-                item {
-                    FilledTonalButton(
-                        onClick = onOpenNpkCalculator,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp)
-                            .testTag("open_fertilizer_npk_screen_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Grass,
-                            contentDescription = null
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text("فتح حاسبة نسب NPK السريعة حسب المحصول والمساحة")
-                    }
-                }
+                WeatherContextBanner(mode = WeatherContextMode.IRRIGATION)
             }
 
             // Soil presets for instant Mediterranean testing
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
-                        text = "نماذج تربة متوسطية جاهزة:",
+                        text = "نماذج تربة جاهزة",
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -195,11 +150,12 @@ contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom =
 
             // Crop, Area, Stage Card
             item {
-                ElevatedCard(
+                Card(
                     shape = MaterialTheme.shapes.large,
-                    colors = CardDefaults.elevatedCardColors(
+                    colors = CardDefaults.cardColors(
                         containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
                     ),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
@@ -216,7 +172,7 @@ contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom =
                                 tint = MaterialTheme.colorScheme.primary
                             )
                             Text(
-                                text = "بيانات المحصول والمساحة",
+                                text = "المحصول والمساحة",
                                 style = MaterialTheme.typography.titleMedium
                             )
                         }
@@ -234,6 +190,7 @@ contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom =
                                 trailingIcon = {
                                     ExposedDropdownMenuDefaults.TrailingIcon(expanded = cropExpanded)
                                 },
+                                shape = MaterialTheme.shapes.small,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .menuAnchor(MenuAnchorType.PrimaryNotEditable)
@@ -264,10 +221,11 @@ contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom =
                                 value = state.selectedStage.titleAr,
                                 onValueChange = {},
                                 readOnly = true,
-                                label = { Text("المرحلة الفينولوجية للنمو") },
+                                label = { Text("المرحلة الفينولوجية") },
                                 trailingIcon = {
                                     ExposedDropdownMenuDefaults.TrailingIcon(expanded = stageExpanded)
                                 },
+                                shape = MaterialTheme.shapes.small,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .menuAnchor(MenuAnchorType.PrimaryNotEditable)
@@ -289,33 +247,39 @@ contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom =
                             }
                         }
 
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            OutlinedTextField(
-                                value = state.areaInput,
-                                onValueChange = viewModel::updateAreaInput,
-                                label = { Text("المساحة") },
-                                keyboardOptions = KeyboardOptions(
-                                    keyboardType = KeyboardType.Decimal,
-                                    imeAction = ImeAction.Done
-                                ),
-                                keyboardActions = KeyboardActions(
-                                    onDone = { focusManager.clearFocus() }
-                                ),
-                                singleLine = true,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("area_input")
-                            )
-                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                AreaUnit.entries.forEach { unit ->
-                                    FilterChip(
-                                        selected = state.areaUnit == unit,
-                                        onClick = { viewModel.selectAreaUnit(unit) },
-                                        label = { Text(unit.labelAr, style = MaterialTheme.typography.labelSmall) }
+                        OutlinedTextField(
+                            value = state.areaInput,
+                            onValueChange = viewModel::updateAreaInput,
+                            label = { Text("المساحة") },
+                            suffix = { Text(state.areaUnit.labelAr) },
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = KeyboardType.Decimal,
+                                imeAction = ImeAction.Done
+                            ),
+                            keyboardActions = KeyboardActions(
+                                onDone = { focusManager.clearFocus() }
+                            ),
+                            singleLine = true,
+                            shape = MaterialTheme.shapes.small,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("area_input")
+                        )
+
+                        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                            AreaUnit.entries.forEachIndexed { index, unit ->
+                                SegmentedButton(
+                                    selected = state.areaUnit == unit,
+                                    onClick = { viewModel.selectAreaUnit(unit) },
+                                    shape = SegmentedButtonDefaults.itemShape(
+                                        index = index,
+                                        count = AreaUnit.entries.size
+                                    )
+                                ) {
+                                    Text(
+                                        text = unit.labelAr,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
                             }
@@ -326,11 +290,12 @@ contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom =
 
             // Soil Analysis Card
             item {
-                ElevatedCard(
+                Card(
                     shape = MaterialTheme.shapes.large,
-                    colors = CardDefaults.elevatedCardColors(
+                    colors = CardDefaults.cardColors(
                         containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
                     ),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
@@ -347,7 +312,7 @@ contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom =
                                 tint = MaterialTheme.colorScheme.secondary
                             )
                             Text(
-                                text = "معطيات تحليل التربة ونظام الري",
+                                text = "تحليل التربة ونظام الري",
                                 style = MaterialTheme.typography.titleMedium
                             )
                         }
@@ -359,9 +324,10 @@ contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom =
                             OutlinedTextField(
                                 value = state.nitrogenPpmText,
                                 onValueChange = viewModel::updateNitrogen,
-                                label = { Text("الآزوت N (ppm)") },
+                                label = { Text("N (ppm)") },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                                 singleLine = true,
+                                shape = MaterialTheme.shapes.small,
                                 modifier = Modifier
                                     .weight(1f)
                                     .testTag("soil_n_input")
@@ -369,9 +335,10 @@ contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom =
                             OutlinedTextField(
                                 value = state.phosphorusPpmText,
                                 onValueChange = viewModel::updatePhosphorus,
-                                label = { Text("الفوسفور P (ppm)") },
+                                label = { Text("P (ppm)") },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                                 singleLine = true,
+                                shape = MaterialTheme.shapes.small,
                                 modifier = Modifier
                                     .weight(1f)
                                     .testTag("soil_p_input")
@@ -379,9 +346,10 @@ contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom =
                             OutlinedTextField(
                                 value = state.potassiumPpmText,
                                 onValueChange = viewModel::updatePotassium,
-                                label = { Text("البوتاسيوم K (ppm)") },
+                                label = { Text("K (ppm)") },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                                 singleLine = true,
+                                shape = MaterialTheme.shapes.small,
                                 modifier = Modifier
                                     .weight(1f)
                                     .testTag("soil_k_input")
@@ -394,7 +362,7 @@ contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom =
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
                                 Text(
-                                    text = "درجة حموضة التربة (pH)",
+                                    text = "حموضة التربة (pH)",
                                     style = MaterialTheme.typography.labelLarge
                                 )
                                 Text(
@@ -414,7 +382,7 @@ contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom =
                         OutlinedTextField(
                             value = state.soilEcText,
                             onValueChange = viewModel::updateEc,
-                            label = { Text("ملوحة التربة الكهربائية EC (dS/m)") },
+                            label = { Text("ملوحة التربة EC (dS/m)") },
                             keyboardOptions = KeyboardOptions(
                                 keyboardType = KeyboardType.Decimal,
                                 imeAction = ImeAction.Done
@@ -423,31 +391,43 @@ contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom =
                                 onDone = { focusManager.clearFocus() }
                             ),
                             singleLine = true,
+                            shape = MaterialTheme.shapes.small,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("soil_ec_input")
                         )
 
-                        Text(
-                            text = "نظام الري والمناخ:",
-                            style = MaterialTheme.typography.labelMedium
-                        )
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            items(IrrigationMethod.entries) { method ->
-                                FilterChip(
-                                    selected = state.irrigationMethod == method,
-                                    onClick = { viewModel.selectIrrigation(method) },
-                                    label = { Text(method.labelAr) }
-                                )
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(
+                                text = "نظام الري",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                items(IrrigationMethod.entries) { method ->
+                                    FilterChip(
+                                        selected = state.irrigationMethod == method,
+                                        onClick = { viewModel.selectIrrigation(method) },
+                                        label = { Text(method.labelAr) }
+                                    )
+                                }
                             }
                         }
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            items(ClimateZone.entries) { zone ->
-                                FilterChip(
-                                    selected = state.climateZone == zone,
-                                    onClick = { viewModel.selectClimate(zone) },
-                                    label = { Text(zone.labelAr) }
-                                )
+
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(
+                                text = "المنطقة المناخية",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                items(ClimateZone.entries) { zone ->
+                                    FilterChip(
+                                        selected = state.climateZone == zone,
+                                        onClick = { viewModel.selectClimate(zone) },
+                                        label = { Text(zone.labelAr) }
+                                    )
+                                }
                             }
                         }
                     }
@@ -457,6 +437,26 @@ contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom =
             // Results Card
             item {
                 CalculatorResultsCard(result = state.result)
+            }
+
+            if (onOpenNpkCalculator != null) {
+                item {
+                    FilledTonalButton(
+                        onClick = onOpenNpkCalculator,
+                        shape = MaterialTheme.shapes.medium,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("open_fertilizer_npk_screen_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Grass,
+                            contentDescription = null
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text("فتح حاسبة نسب NPK السريعة")
+                    }
+                }
             }
         }
     }
@@ -469,6 +469,7 @@ private fun CalculatorResultsCard(result: AgronomyCalculationResult) {
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
         ),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("calculator_results_card")

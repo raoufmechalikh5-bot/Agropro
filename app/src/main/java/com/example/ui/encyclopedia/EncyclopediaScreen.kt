@@ -11,12 +11,15 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -50,7 +53,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
@@ -75,6 +77,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -103,6 +107,7 @@ fun EncyclopediaScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val bottomClearance = AgriTheme.bottomBarClearance
 
     var editingNoteForItem by remember { mutableStateOf<AgrochemicalItem?>(null) }
     var showAddCustomDialog by remember { mutableStateOf(false) }
@@ -114,29 +119,17 @@ fun EncyclopediaScreen(
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .widthIn(max = 760.dp),
-            contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 120.dp),
+                .widthIn(max = 760.dp)
+                .navigationBarsPadding(),
+            contentPadding = PaddingValues(start = 16.dp, top = 12.dp, end = 16.dp, bottom = bottomClearance),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            item {
-                TankMixCheckerCard(
-                    allItems = state.allItems,
-                    productA = state.mixProductA,
-                    productB = state.mixProductB,
-                    mixResult = state.mixResult,
-                    isExpanded = state.isTankMixExpanded,
-                    onToggleExpanded = viewModel::toggleTankMixExpanded,
-                    onSelectA = viewModel::setMixProductA,
-                    onSelectB = viewModel::setMixProductB
-                )
-            }
-
             item {
                 OutlinedTextField(
                     value = state.searchQuery,
                     onValueChange = viewModel::updateSearchQuery,
-                    label = { Text("ابحث بالاسم التجاري، المادة الفعالة، الآفة، أو ملاحظاتك") },
-                    placeholder = { Text("مثال: أزوكسيستروبين، عين الطاووس، المن...") },
+                    label = { Text("ابحث بالاسم، المادة الفعالة، أو الآفة") },
+                    placeholder = { Text("مثال: أزوكسيستروبين، عين الطاووس...") },
                     leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                     trailingIcon = {
                         if (state.searchQuery.isNotEmpty()) {
@@ -170,6 +163,19 @@ fun EncyclopediaScreen(
                         )
                     }
                 }
+            }
+
+            item {
+                TankMixCheckerCard(
+                    allItems = state.allItems,
+                    productA = state.mixProductA,
+                    productB = state.mixProductB,
+                    mixResult = state.mixResult,
+                    isExpanded = state.isTankMixExpanded,
+                    onToggleExpanded = viewModel::toggleTankMixExpanded,
+                    onSelectA = viewModel::setMixProductA,
+                    onSelectB = viewModel::setMixProductB
+                )
             }
 
             item {
@@ -304,39 +310,44 @@ private fun TankMixCheckerCard(
     var expandedB by remember { mutableStateOf(false) }
 
     val semantic = AgriTheme.semantic
-    val (accentColor, containerColor, onContainerColor, statusIcon) = when (mixResult.level) {
-        CompatibilityLevel.COMPATIBLE -> listOf(
-            semantic.safe,
-            semantic.safeContainer,
-            semantic.onSafeContainer,
-            Icons.Default.CheckCircle
+    val style = when (mixResult.level) {
+        CompatibilityLevel.COMPATIBLE -> MixBadgeStyle(
+            accent = semantic.safe,
+            container = semantic.safeContainer,
+            onContainer = semantic.onSafeContainer,
+            icon = Icons.Default.CheckCircle
         )
-        CompatibilityLevel.CAUTION -> listOf(
-            semantic.warning,
-            semantic.warningContainer,
-            semantic.onWarningContainer,
-            Icons.Default.WarningAmber
+        CompatibilityLevel.CAUTION -> MixBadgeStyle(
+            accent = semantic.warning,
+            container = semantic.warningContainer,
+            onContainer = semantic.onWarningContainer,
+            icon = Icons.Default.WarningAmber
         )
-        CompatibilityLevel.INCOMPATIBLE -> listOf(
-            semantic.danger,
-            semantic.dangerContainer,
-            semantic.onDangerContainer,
-            Icons.Default.Dangerous
+        CompatibilityLevel.INCOMPATIBLE -> MixBadgeStyle(
+            accent = semantic.danger,
+            container = semantic.dangerContainer,
+            onContainer = semantic.onDangerContainer,
+            icon = Icons.Default.Dangerous
         )
     }
-    val statusAccent = accentColor as androidx.compose.ui.graphics.Color
-    val statusContainer = containerColor as androidx.compose.ui.graphics.Color
-    val statusOnContainer = onContainerColor as androidx.compose.ui.graphics.Color
-    val statusVector = statusIcon as androidx.compose.ui.graphics.vector.ImageVector
+    val statusAccent = style.accent
+    val statusContainer = style.container
+    val statusOnContainer = style.onContainer
+    val statusVector = style.icon
 
     Card(
         shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
         ),
-        border = BorderStroke(1.5.dp, statusAccent.copy(alpha = 0.45f)),
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (isExpanded) statusAccent.copy(alpha = 0.45f)
+            else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+        ),
         modifier = Modifier
             .fillMaxWidth()
+            .clickable(onClick = onToggleExpanded)
             .testTag("tank_mix_checker_card")
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
@@ -508,11 +519,12 @@ private fun AgrochemicalCard(
 ) {
     var isExpanded by remember(item.id) { mutableStateOf(false) }
 
-    ElevatedCard(
+    Card(
         shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.elevatedCardColors(
+        colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
         ),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
         modifier = Modifier
             .fillMaxWidth()
             .clickable { isExpanded = !isExpanded }
@@ -833,6 +845,7 @@ private fun PesticideNoteDialog(
     )
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AddCustomAgrochemicalDialog(
     onDismiss: () -> Unit,
@@ -869,6 +882,7 @@ private fun AddCustomAgrochemicalDialog(
                     onValueChange = { commercialName = it },
                     label = { Text("الاسم التجاري *") },
                     singleLine = true,
+                    shape = MaterialTheme.shapes.small,
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("custom_agro_name_input")
@@ -878,21 +892,28 @@ private fun AddCustomAgrochemicalDialog(
                     onValueChange = { activeIngredient = it },
                     label = { Text("المادة الفعالة") },
                     singleLine = true,
+                    shape = MaterialTheme.shapes.small,
                     modifier = Modifier.fillMaxWidth()
                 )
-                Text("التصنيف:", style = MaterialTheme.typography.labelMedium)
-                selectableCategories.forEach { cat ->
-                    FilterChip(
-                        selected = category == cat,
-                        onClick = { category = cat },
-                        label = { Text(cat.titleAr) }
-                    )
+                Text("التصنيف", style = MaterialTheme.typography.labelMedium)
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    selectableCategories.forEach { cat ->
+                        FilterChip(
+                            selected = category == cat,
+                            onClick = { category = cat },
+                            label = { Text(cat.titleAr) }
+                        )
+                    }
                 }
                 OutlinedTextField(
                     value = targetPests,
                     onValueChange = { targetPests = it },
                     label = { Text("الآفات / الأمراض المستهدفة") },
                     singleLine = true,
+                    shape = MaterialTheme.shapes.small,
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
@@ -900,6 +921,7 @@ private fun AddCustomAgrochemicalDialog(
                     onValueChange = { dosage = it },
                     label = { Text("الجرعة الموصى بها") },
                     singleLine = true,
+                    shape = MaterialTheme.shapes.small,
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
@@ -907,6 +929,7 @@ private fun AddCustomAgrochemicalDialog(
                     onValueChange = { phi = it },
                     label = { Text("فترة التحريم (PHI)") },
                     singleLine = true,
+                    shape = MaterialTheme.shapes.small,
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
@@ -914,6 +937,7 @@ private fun AddCustomAgrochemicalDialog(
                     onValueChange = { notes = it },
                     label = { Text("ملاحظات التحضير") },
                     maxLines = 2,
+                    shape = MaterialTheme.shapes.small,
                     modifier = Modifier.fillMaxWidth()
                 )
             }
@@ -934,3 +958,10 @@ private fun AddCustomAgrochemicalDialog(
         }
     )
 }
+
+private data class MixBadgeStyle(
+    val accent: Color,
+    val container: Color,
+    val onContainer: Color,
+    val icon: ImageVector
+)

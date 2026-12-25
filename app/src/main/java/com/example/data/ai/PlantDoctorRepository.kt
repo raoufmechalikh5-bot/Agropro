@@ -37,29 +37,42 @@ class PlantDoctorRepository {
             val partsArray = JSONArray()
             for (bitmap in bitmaps.take(3)) {
                 val largest = max(bitmap.width, bitmap.height)
-                var img = bitmap
-                if (largest > 512) {
-                    val r = 512f / largest
-                    img = bitmap.scale(
-                        (bitmap.width * r).toInt().coerceAtLeast(1),
-                        (bitmap.height * r).toInt().coerceAtLeast(1)
-                    )
-                }
-                if (img.config != Bitmap.Config.ARGB_8888) {
-                    img = img.copy(Bitmap.Config.ARGB_8888, false)
-                }
-                val out = ByteArrayOutputStream()
-                img.compress(Bitmap.CompressFormat.JPEG, 75, out)
-                val b64 = Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
+                var scaled: Bitmap? = null
+                var converted: Bitmap? = null
+                try {
+                    var img = bitmap
+                    if (largest > 512) {
+                        val r = 512f / largest
+                        scaled = bitmap.scale(
+                            (bitmap.width * r).toInt().coerceAtLeast(1),
+                            (bitmap.height * r).toInt().coerceAtLeast(1)
+                        )
+                        img = scaled
+                    }
+                    if (img.config != Bitmap.Config.ARGB_8888) {
+                        converted = img.copy(Bitmap.Config.ARGB_8888, false)
+                        img = converted
+                    }
+                    val out = ByteArrayOutputStream()
+                    img.compress(Bitmap.CompressFormat.JPEG, 75, out)
+                    val b64 = Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
 
-                partsArray.put(
-                    JSONObject().put(
-                        "inline_data",
-                        JSONObject()
-                            .put("mime_type", "image/jpeg")
-                            .put("data", b64)
+                    partsArray.put(
+                        JSONObject().put(
+                            "inline_data",
+                            JSONObject()
+                                .put("mime_type", "image/jpeg")
+                                .put("data", b64)
+                        )
                     )
-                )
+                } finally {
+                    if (converted != null && converted !== bitmap && converted !== scaled) {
+                        converted.recycle()
+                    }
+                    if (scaled != null && scaled !== bitmap) {
+                        scaled.recycle()
+                    }
+                }
             }
 
             val prompt = buildString {
@@ -90,32 +103,34 @@ class PlantDoctorRepository {
             var lastErrorMsg = "تعذر الاتصال بخدمة الذكاء الاصطناعي."
 
             for (modelName in MODELS) {
+                var conn: HttpURLConnection? = null
                 try {
                     val wrapperBody = JSONObject().apply {
                         put("model", modelName)
                         put("payload", geminiPayload)
                     }
 
-                    val conn = URL(PROXY_URL).openConnection() as HttpURLConnection
-                    conn.requestMethod = "POST"
-                    conn.connectTimeout = 15_000
-                    conn.readTimeout = 40_000
-                    conn.doOutput = true
-                    conn.setRequestProperty("Content-Type", "application/json")
-                    conn.outputStream.use { it.write(wrapperBody.toString().toByteArray()) }
+                    conn = (URL(PROXY_URL).openConnection() as HttpURLConnection).apply {
+                        requestMethod = "POST"
+                        connectTimeout = 15_000
+                        readTimeout = 40_000
+                        doOutput = true
+                        setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+                    }
+                    conn.outputStream.use { it.write(wrapperBody.toString().toByteArray(Charsets.UTF_8)) }
 
                     val code = conn.responseCode
                     val text = (if (code in 200..299) conn.inputStream else conn.errorStream)
-                        ?.bufferedReader()?.use { it.readText() } ?: ""
+                        ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
 
                     if (code !in 200..299) {
                         Log.e(TAG, "HTTP $code on $modelName:$text")
                         val apiMsg = try {
                             JSONObject(text).getJSONObject("error").getString("message")
-                        } catch (e: Exception) {
+                        } catch (_: Exception) {
                             "رمز الخطأ $code"
                         }
-                        lastErrorMsg = "[$modelName]$apiMsg"
+                        lastErrorMsg = "[$modelName] $apiMsg"
                         continue
                     }
 
@@ -164,6 +179,8 @@ class PlantDoctorRepository {
                 } catch (e: Exception) {
                     Log.w(TAG, "Error with model $modelName: ${e.message}")
                     lastErrorMsg = "[$modelName] ${e.localizedMessage ?: "خطأ في الاتصال"}"
+                } finally {
+                    conn?.disconnect()
                 }
             }
 

@@ -198,7 +198,7 @@ fun AgroLiveScreen(
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
-                                    Icons.Default.NoPhotography,
+                                    Icons.Default.CameraOff,
                                     contentDescription = null,
                                     tint = Color(0xFFBFE8CC),
                                     modifier = Modifier.size(42.dp)
@@ -307,7 +307,7 @@ fun AgroLiveScreen(
             )
             ControlButton(
                 modifier = Modifier.weight(1f),
-                icon = if (state.cameraEnabled) Icons.Default.CameraAlt else Icons.Default.NoPhotography,
+                icon = if (state.cameraEnabled) Icons.Default.CameraAlt else Icons.Default.CameraOff,
                 label = if (state.cameraEnabled) "إيقاف الكاميرا" else "تشغيل الكاميرا",
                 active = state.cameraEnabled,
                 enabled = state.connected,
