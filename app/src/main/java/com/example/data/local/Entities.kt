@@ -114,3 +114,13 @@ data class FarmEntity(
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis()
 )
+
+
+@Entity(tableName = "farm_ndvi_history", primaryKeys = ["farmId", "sceneDate"])
+data class FarmNdviPointEntity(
+    val farmId: Long,
+    val sceneDate: String,
+    val ndviMean: Double,
+    val farmCloudPercent: Double?,
+    val savedAt: Long = System.currentTimeMillis()
+)
