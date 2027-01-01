@@ -28,6 +28,8 @@ val SurfaceContainerLowestLight = Color(0xFFFFFFFF)
 val SurfaceContainerLowLight = Color(0xFFFFFEFB)
 val SurfaceContainerLight = Color(0xFFF0ECE3)
 val SurfaceContainerHighLight = Color(0xFFE9E4DA)
+val OutlineLight = Color(0xFF7A837B)
+val OutlineVariantLight = Color(0xFFC8C9C0)
 
 // Dark theme keeps the same accent and uses deep, solid forest surfaces.
 val AgriAccentLime = Color(0xFFE56A43)
