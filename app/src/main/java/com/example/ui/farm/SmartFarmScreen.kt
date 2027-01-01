@@ -82,6 +82,7 @@ import com.example.data.local.FarmEntity
 import com.example.data.local.FarmNdviDao
 import com.example.data.local.FarmNdviPointEntity
 import com.example.data.local.SmartFarmDao
+import com.example.ui.theme.AgriPageHero
 import com.example.R
 import kotlinx.coroutines.launch
 import java.util.Locale
@@ -512,26 +513,12 @@ fun SmartFarmScreen(farmDao: SmartFarmDao, farmNdviDao: FarmNdviDao) {
             .padding(start = 16.dp, top = 14.dp, end = 16.dp, bottom = 36.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            color = Color(0xFF075B36),
-            shape = RoundedCornerShape(22.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 17.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text("مزرعتي الذكية", style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.ExtraBold, color = Color.White)
-                    Text("AgroPro · إدارة وتحليل الأراضي", style = MaterialTheme.typography.labelLarge,
-                        color = Color(0xFFB9E86A))
-                }
-                Icon(Icons.Default.Eco, contentDescription = null, tint = Color(0xFF9BDB42),
-                    modifier = Modifier.size(46.dp))
-            }
-        }
+        AgriPageHero(
+            eyebrow = "SMART FARM · SATELLITE INSIGHTS",
+            title = "مزرعتي الذكية",
+            subtitle = "إدارة وتحليل الأراضي ومراقبة صحة المحاصيل",
+            icon = Icons.Default.Eco
+        )
 
         val mapTabSelected = selectedFarmSection.value == "map"
         val analysisTabSelected = selectedFarmSection.value == "analysis"
