@@ -21,32 +21,37 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.ui.theme.AgriAccentLime
 
 /**
- * Shared translucent card. Content is allowed to grow naturally so Arabic
- * labels and larger accessibility font sizes are not clipped.
+ * Shared content surface.
+ *
+ * Uses the active Material color scheme instead of fixed translucent white so
+ * cards keep clear contrast in both themes and across feature screens.
  */
 @Composable
 fun GlassCard(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit
 ) {
-    val shape = RoundedCornerShape(28.dp)
+    val shape = MaterialTheme.shapes.large
     Surface(
-        modifier = modifier
-            .clip(shape)
-            .then(Modifier),
+        modifier = modifier,
         shape = shape,
-        color = Color.White.copy(alpha = 0.09f),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
         contentColor = MaterialTheme.colorScheme.onSurface,
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.17f))
+        border = BorderStroke(
+            1.dp,
+            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.48f)
+        ),
+        tonalElevation = 1.dp
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
+        Column(
+            modifier = Modifier.padding(horizontal = 18.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
             content()
         }
     }
@@ -66,10 +71,11 @@ fun MetricTile(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 2
         )
-        Spacer(modifier = Modifier.height(6.dp))
+        Spacer(modifier = Modifier.height(8.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.Bottom
+            verticalAlignment = Alignment.Bottom,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             Text(
                 text = value,
@@ -77,10 +83,9 @@ fun MetricTile(
                 style = MaterialTheme.typography.headlineMedium,
                 color = MaterialTheme.colorScheme.onSurface,
                 fontWeight = FontWeight.Bold,
-                maxLines = 2
+                maxLines = 1
             )
             if (!unit.isNullOrBlank()) {
-                Spacer(modifier = Modifier.width(4.dp))
                 Text(
                     text = unit,
                     style = MaterialTheme.typography.bodySmall,
@@ -99,7 +104,10 @@ fun SectionHeader(
     modifier: Modifier = Modifier,
     subtitle: String? = null
 ) {
-    Column(modifier = modifier.fillMaxWidth()) {
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
         Text(
             text = title,
             style = MaterialTheme.typography.titleLarge,
@@ -107,7 +115,6 @@ fun SectionHeader(
             fontWeight = FontWeight.Bold
         )
         if (!subtitle.isNullOrBlank()) {
-            Spacer(modifier = Modifier.height(3.dp))
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.bodySmall,
@@ -139,9 +146,20 @@ fun PillTabs(
                     .clip(shape)
                     .clickable { onSelect(index) },
                 shape = shape,
-                color = if (selected) AgriAccentLime else Color.White.copy(alpha = 0.07f),
-                contentColor = if (selected) Color(0xFF17240A) else MaterialTheme.colorScheme.onSurfaceVariant,
-                border = if (selected) null else BorderStroke(1.dp, Color.White.copy(alpha = 0.13f))
+                color = if (selected) {
+                    MaterialTheme.colorScheme.primaryContainer
+                } else {
+                    MaterialTheme.colorScheme.surfaceContainer
+                },
+                contentColor = if (selected) {
+                    MaterialTheme.colorScheme.onPrimaryContainer
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+                border = if (selected) null else BorderStroke(
+                    1.dp,
+                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+                )
             ) {
                 Column(
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
@@ -172,19 +190,25 @@ fun AccentButton(
             .fillMaxWidth()
             .defaultMinSize(minHeight = 52.dp),
         enabled = enabled,
-        shape = RoundedCornerShape(18.dp),
+        shape = MaterialTheme.shapes.medium,
         colors = ButtonDefaults.buttonColors(
-            containerColor = AgriAccentLime,
-            contentColor = Color(0xFF17240A),
-            disabledContainerColor = AgriAccentLime.copy(alpha = 0.28f),
-            disabledContentColor = Color(0xFF17240A).copy(alpha = 0.55f)
+            containerColor = MaterialTheme.colorScheme.primary,
+            contentColor = MaterialTheme.colorScheme.onPrimary,
+            disabledContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.28f),
+            disabledContentColor = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.62f)
         ),
-        elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp, pressedElevation = 2.dp),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 18.dp, vertical = 12.dp)
+        elevation = ButtonDefaults.buttonElevation(
+            defaultElevation = 0.dp,
+            pressedElevation = 2.dp
+        ),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(
+            horizontal = 18.dp,
+            vertical = 12.dp
+        )
     ) {
         Text(
             text = text,
-            fontSize = 15.sp,
+            style = MaterialTheme.typography.labelLarge.copy(fontSize = 15.sp),
             fontWeight = FontWeight.Bold,
             maxLines = 2
         )
