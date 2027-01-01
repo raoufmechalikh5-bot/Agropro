@@ -25,6 +25,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Event
+import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Warning
@@ -51,12 +55,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
-import com.example.ui.theme.AgriTheme
 import com.example.ui.weather.SpraySuitability
 import com.example.ui.weather.WeatherRepository
 import java.text.SimpleDateFormat
@@ -80,40 +84,22 @@ data class Reminder(
 object ReminderStore {
     private const val PREFS = "agropro_reminders"
     private const val KEY = "list"
-    private const val KEY_NEXT_ID = "next_id"
-
-    fun nextId(context: Context, existing: List<Reminder>): Int {
-        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val maxExisting = existing.maxOfOrNull { it.id } ?: 0
-        val stored = prefs.getInt(KEY_NEXT_ID, 1)
-        val next = maxOf(stored, maxExisting + 1)
-        prefs.edit().putInt(KEY_NEXT_ID, next + 1).apply()
-        return next
-    }
 
     fun load(context: Context): List<Reminder> {
         val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .getString(KEY, null) ?: return emptyList()
         return try {
             val arr = JSONArray(raw)
-            buildList {
-                for (i in 0 until arr.length()) {
-                    try {
-                        val o = arr.getJSONObject(i)
-                        add(
-                            Reminder(
-                                id = o.getInt("id"),
-                                title = o.getString("title"),
-                                timeMillis = o.getLong("time"),
-                                repeat = o.optInt("repeat", REPEAT_NONE)
-                            )
-                        )
-                    } catch (_: Exception) {
-                        // Skip malformed item without dropping valid reminders.
-                    }
-                }
+            (0 until arr.length()).map { i ->
+                val o = arr.getJSONObject(i)
+                Reminder(
+                    id = o.getInt("id"),
+                    title = o.getString("title"),
+                    timeMillis = o.getLong("time"),
+                    repeat = o.optInt("repeat", REPEAT_NONE)
+                )
             }
-        } catch (_: Exception) {
+        } catch (e: Exception) {
             emptyList()
         }
     }
@@ -309,10 +295,7 @@ private fun repeatLabel(repeat: Int): String = when (repeat) {
 @Composable
 fun RemindersDialog(onDismiss: () -> Unit) {
     val context = LocalContext.current
-    val semantic = AgriTheme.semantic
-    val formatter = remember {
-        SimpleDateFormat("EEEE d MMMM yyyy - HH:mm", Locale.forLanguageTag("ar"))
-    }
+    val formatter = remember { SimpleDateFormat("EEEE d MMMM yyyy - HH:mm", Locale("ar")) }
     val cachedWeather = remember { WeatherRepository.getCachedWeather(context) }
 
     var reminders by remember {
@@ -321,7 +304,6 @@ fun RemindersDialog(onDismiss: () -> Unit) {
     var title by remember { mutableStateOf("") }
     var whenMillis by remember { mutableLongStateOf(System.currentTimeMillis() + 60 * 60 * 1000L) }
     var repeat by remember { mutableIntStateOf(REPEAT_NONE) }
-    val isTimeInFuture = whenMillis > System.currentTimeMillis()
 
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -340,8 +322,8 @@ fun RemindersDialog(onDismiss: () -> Unit) {
 
     fun addBatchReminders(items: List<Pair<String, Int>>) {
         val now = System.currentTimeMillis()
-        val working = reminders.toMutableList()
-        val newList = items.map { (taskTitle, daysOffset) ->
+        val baseId = (now % 1000000L).toInt()
+        val newList = items.mapIndexed { idx, (taskTitle, daysOffset) ->
             val cal = Calendar.getInstance().apply {
                 timeInMillis = now
                 add(Calendar.DAY_OF_YEAR, daysOffset)
@@ -350,16 +332,14 @@ fun RemindersDialog(onDismiss: () -> Unit) {
                 set(Calendar.SECOND, 0)
                 if (timeInMillis <= now) add(Calendar.DAY_OF_YEAR, 1)
             }
-            val r = Reminder(
-                id = ReminderStore.nextId(context, working),
+            Reminder(
+                id = baseId + idx + 1,
                 title = taskTitle,
                 timeMillis = cal.timeInMillis,
                 repeat = REPEAT_NONE
             )
-            working.add(r)
-            r
         }
-        val merged = working.sortedBy { it.timeMillis }
+        val merged = (reminders + newList).sortedBy { it.timeMillis }
         ReminderStore.save(context, merged)
         ReminderScheduler.ensureChannel(context)
         newList.forEach { ReminderScheduler.schedule(context, it) }
@@ -380,17 +360,25 @@ fun RemindersDialog(onDismiss: () -> Unit) {
                 // شريط حالة الطقس وصلاحية الرش في المزرعة
                 if (cachedWeather != null) {
                     val isOptimal = cachedWeather.sprayStatus == SpraySuitability.OPTIMAL
-                    val bgColor = if (isOptimal) semantic.safeContainer else semantic.dangerContainer
-                    val fgColor = if (isOptimal) semantic.safe else semantic.danger
+                    val bgColor = if (isOptimal) {
+                        Color(0xFF1B5E20).copy(alpha = 0.12f)
+                    } else {
+                        MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.65f)
+                    }
+                    val fgColor = if (isOptimal) {
+                        Color(0xFF2E7D32)
+                    } else {
+                        MaterialTheme.colorScheme.error
+                    }
                     Surface(
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(10.dp),
                         color = bgColor,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
-                            modifier = Modifier.padding(10.dp),
+                            modifier = Modifier.padding(8.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Icon(
                                 imageVector = if (isOptimal) Icons.Default.CheckCircle else Icons.Default.Warning,
@@ -408,12 +396,24 @@ fun RemindersDialog(onDismiss: () -> Unit) {
                     }
                 }
 
-                // برامج زراعية جاهزة بضغطة زر
-                Text(
-                    text = "برامج زراعية سريعة",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary
-                )
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f))
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(Icons.Default.NotificationsActive, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text("مركز التذكيرات الزراعية", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+                            Text("أنشئ برنامجاً جاهزاً أو أضف مهمة خاصة بك", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+                Text("برامج جاهزة حسب المحصول", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -457,32 +457,21 @@ fun RemindersDialog(onDismiss: () -> Unit) {
                     )
                 }
 
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                HorizontalDivider()
 
+                Text("إنشاء تذكير جديد", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
                 OutlinedTextField(
                     value = title,
                     onValueChange = { title = it },
-                    label = { Text("نص التذكير") },
-                    placeholder = { Text("مثال: ري حقل الزيتون") },
-                    singleLine = true,
-                    shape = MaterialTheme.shapes.small,
+                    label = { Text("نص التذكير (مثال: ري حقل الزيتون)") },
                     modifier = Modifier.fillMaxWidth()
                 )
 
                 OutlinedButton(
                     onClick = { pickDateTime(context, whenMillis) { whenMillis = it } },
-                    shape = MaterialTheme.shapes.small,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(formatter.format(Date(whenMillis)))
-                }
-
-                if (!isTimeInFuture) {
-                    Text(
-                        text = "يرجى اختيار وقت لاحق للوقت الحالي.",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.error
-                    )
                 }
 
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -498,7 +487,7 @@ fun RemindersDialog(onDismiss: () -> Unit) {
                 Button(
                     onClick = {
                         val reminder = Reminder(
-                            id = ReminderStore.nextId(context, reminders),
+                            id = (System.currentTimeMillis() % Int.MAX_VALUE).toInt(),
                             title = title.trim(),
                             timeMillis = whenMillis,
                             repeat = repeat
@@ -510,46 +499,44 @@ fun RemindersDialog(onDismiss: () -> Unit) {
                         reminders = updated
                         title = ""
                     },
-                    enabled = title.isNotBlank() && isTimeInFuture,
-                    shape = MaterialTheme.shapes.small,
+                    enabled = title.isNotBlank() && whenMillis > System.currentTimeMillis(),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text("إضافة تذكير")
                 }
 
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                HorizontalDivider()
 
                 if (reminders.isEmpty()) {
                     Text(
                         text = "لا توجد تذكيرات بعد.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        style = MaterialTheme.typography.bodyMedium
                     )
                 }
 
+                if (reminders.isNotEmpty()) {
+                    Text("مواعيدك القادمة", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+                }
                 reminders.forEach { r ->
-                    Surface(
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth()
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
                     ) {
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(start = 12.dp, top = 6.dp, bottom = 6.dp, end = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                            modifier = Modifier.fillMaxWidth().padding(start = 14.dp, end = 6.dp, top = 12.dp, bottom = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = r.title,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                                Text(
-                                    text = formatter.format(Date(r.timeMillis)) + " • " + repeatLabel(r.repeat),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                            Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = RoundedCornerShape(12.dp), modifier = Modifier.size(42.dp)) {
+                                androidx.compose.foundation.layout.Box(contentAlignment = Alignment.Center) {
+                                    Icon(Icons.Default.Event, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                }
+                            }
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(r.title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+                                Text(formatter.format(Date(r.timeMillis)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(repeatLabel(r.repeat), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                             }
                             IconButton(onClick = {
                                 ReminderScheduler.cancel(context, r.id)
@@ -557,11 +544,7 @@ fun RemindersDialog(onDismiss: () -> Unit) {
                                 ReminderStore.save(context, updated)
                                 reminders = updated
                             }) {
-                                Icon(
-                                    imageVector = Icons.Default.Delete,
-                                    contentDescription = "حذف التذكير",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                                Icon(Icons.Default.Delete, contentDescription = "حذف التذكير", tint = MaterialTheme.colorScheme.error)
                             }
                         }
                     }

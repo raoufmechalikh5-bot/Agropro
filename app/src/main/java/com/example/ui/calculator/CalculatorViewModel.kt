@@ -90,6 +90,7 @@ class CalculatorViewModel(
 
     fun selectCrop(crop: CropProfile) = updateAndRecalc { it.copy(selectedCrop = crop) }
     fun updateAreaInput(text: String) = updateAndRecalc { it.copy(areaInput = text) }
+    fun setFarmArea(text: String, unit: AreaUnit) = updateAndRecalc { it.copy(areaInput = text, areaUnit = unit) }
     fun selectAreaUnit(unit: AreaUnit) = updateAndRecalc { it.copy(areaUnit = unit) }
     fun selectStage(stage: GrowthStage) = updateAndRecalc { it.copy(selectedStage = stage) }
     fun updateNitrogen(text: String) = updateAndRecalc { it.copy(nitrogenPpmText = text) }

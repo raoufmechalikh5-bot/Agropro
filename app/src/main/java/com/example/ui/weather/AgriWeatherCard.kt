@@ -2,17 +2,32 @@ package com.example.ui.weather
 
 import android.content.Context
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.Image
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import com.example.R
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -43,9 +58,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
@@ -53,16 +70,14 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.example.ui.theme.AgriTheme
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.withContext
-import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
 import java.util.Locale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
 
 data class AgriLocation(
     val name: String,
@@ -107,8 +122,6 @@ object WeatherRepository {
     private const val KEY_NAME = "loc_name"
     private const val KEY_LAT = "loc_lat"
     private const val KEY_LON = "loc_lon"
-    private const val KEY_LAT_STR = "loc_lat_double"
-    private const val KEY_LON_STR = "loc_lon_double"
     private const val KEY_CACHED_JSON = "cached_weather_json"
 
     val presetLocations = listOf(
@@ -129,11 +142,6 @@ object WeatherRepository {
     fun getSavedLocation(context: Context): AgriLocation {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val name = prefs.getString(KEY_NAME, null)
-        val latDouble = prefs.getString(KEY_LAT_STR, null)?.toDoubleOrNull()
-        val lonDouble = prefs.getString(KEY_LON_STR, null)?.toDoubleOrNull()
-        if (name != null && latDouble != null && lonDouble != null) {
-            return AgriLocation(name, latDouble, lonDouble)
-        }
         val lat = prefs.getFloat(KEY_LAT, Float.NaN)
         val lon = prefs.getFloat(KEY_LON, Float.NaN)
         return if (name != null && !lat.isNaN() && !lon.isNaN()) {
@@ -147,8 +155,6 @@ object WeatherRepository {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
             .putString(KEY_NAME, location.name)
-            .putString(KEY_LAT_STR, location.latitude.toString())
-            .putString(KEY_LON_STR, location.longitude.toString())
             .putFloat(KEY_LAT, location.latitude.toFloat())
             .putFloat(KEY_LON, location.longitude.toFloat())
             .apply()
@@ -200,16 +206,14 @@ object WeatherRepository {
     suspend fun searchCity(query: String): List<AgriLocation> = withContext(Dispatchers.IO) {
         val clean = query.trim()
         if (clean.length < 2) return@withContext emptyList()
-        var conn: HttpURLConnection? = null
         try {
             val encoded = URLEncoder.encode(clean, "UTF-8")
             val url = URL("https://geocoding-api.open-meteo.com/v1/search?name=$encoded&count=6&language=ar&format=json")
-            conn = (url.openConnection() as HttpURLConnection).apply {
+            val conn = (url.openConnection() as HttpURLConnection).apply {
                 connectTimeout = 8000
                 readTimeout = 8000
             }
-            if (conn.responseCode !in 200..299) return@withContext emptyList()
-            val body = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+            val body = conn.inputStream.bufferedReader().use { it.readText() }
             val json = JSONObject(body)
             val results = json.optJSONArray("results") ?: return@withContext emptyList()
             List(results.length()) { i ->
@@ -227,32 +231,23 @@ object WeatherRepository {
                     longitude = item.getDouble("longitude")
                 )
             }
-        } catch (e: CancellationException) {
-            throw e
         } catch (_: Exception) {
             emptyList()
-        } finally {
-            conn?.disconnect()
         }
     }
 
     suspend fun fetchAgriWeather(location: AgriLocation): Result<AgriWeatherData> = withContext(Dispatchers.IO) {
-        var conn: HttpURLConnection? = null
         try {
             val apiUrl = "https://api.open-meteo.com/v1/forecast" +
                 "?latitude=${location.latitude}" +
                 "&longitude=${location.longitude}" +
                 "&current=temperature_2m,relative_humidity_2m,precipitation,weather_code,wind_speed_10m" +
                 "&timezone=auto"
-            conn = (URL(apiUrl).openConnection() as HttpURLConnection).apply {
+            val conn = (URL(apiUrl).openConnection() as HttpURLConnection).apply {
                 connectTimeout = 10000
                 readTimeout = 10000
             }
-            val status = conn.responseCode
-            if (status !in 200..299) {
-                return@withContext Result.failure(Exception("HTTP $status"))
-            }
-            val responseText = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+            val responseText = conn.inputStream.bufferedReader().use { it.readText() }
             val root = JSONObject(responseText)
             val current = root.getJSONObject("current")
 
@@ -279,12 +274,8 @@ object WeatherRepository {
                     diseaseRiskAlert = diseaseAlert
                 )
             )
-        } catch (e: CancellationException) {
-            throw e
         } catch (e: Exception) {
             Result.failure(e)
-        } finally {
-            conn?.disconnect()
         }
     }
 
@@ -302,7 +293,7 @@ object WeatherRepository {
             temp > 33.0 -> SpraySuitability.UNSUITABLE to "غير مناسب للرش: حرارة مرتفعة تسبب تبخر المحلول واحتراق الأوراق."
             wind in 12.0..18.0 -> SpraySuitability.CAUTION to "رش بحذر: رياح متوسطة (${wind.toInt()} كم/س)، استخدم فوهات خشنة."
             humidity < 40 -> SpraySuitability.CAUTION to "رش بحذر: جفاف الجو يسرّع تبخر الرذاذ، يُفضل الرش صباحاً."
-            else -> SpraySuitability.OPTIMAL to "مناسب للرش والتسميد الورقي الآن."
+            else -> SpraySuitability.OPTIMAL to "مناسب جداً للرش والتسميد الورقي الآن."
         }
     }
 
@@ -336,10 +327,10 @@ object WeatherRepository {
 
 @Composable
 fun AgriWeatherCard(
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    expandedByDefault: Boolean = false
 ) {
     val context = LocalContext.current
-    val semantic = AgriTheme.semantic
 
     var selectedLocation by remember {
         mutableStateOf(WeatherRepository.getSavedLocation(context))
@@ -349,7 +340,7 @@ fun AgriWeatherCard(
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var refreshTrigger by remember { mutableIntStateOf(0) }
     var showLocationDialog by remember { mutableStateOf(false) }
-    var isExpanded by remember { mutableStateOf(false) }
+    var isExpanded by remember { mutableStateOf(expandedByDefault) }
 
     LaunchedEffect(selectedLocation, refreshTrigger) {
         isLoading = true
@@ -368,180 +359,244 @@ fun AgriWeatherCard(
     Surface(
         modifier = modifier
             .fillMaxWidth()
+            .animateContentSize()
+            .heightIn(
+                min = if (isExpanded) 220.dp else 150.dp,
+                max = if (isExpanded) 240.dp else 175.dp
+            )
             .clickable { if (weatherData != null) isExpanded = !isExpanded },
-        shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surfaceContainerLowest,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
+        shape = RoundedCornerShape(24.dp),
+        color = Color(0xFF4A9DE0),
+        tonalElevation = 2.dp
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+        Box(modifier = Modifier.fillMaxWidth()) {
+            Image(
+                painter = painterResource(id = R.drawable.weather_sky_background),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize().blur(3.dp)
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(
+                                Color(0x55143F70),
+                                Color(0x481C5D91),
+                                Color(0x75416F9A)
+                            )
+                        )
+                    )
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.White.copy(alpha = 0.08f))
+            )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp)
             ) {
-                Surface(
-                    onClick = { showLocationDialog = true },
-                    shape = RoundedCornerShape(50),
-                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    Surface(
+                        onClick = { showLocationDialog = true },
+                        shape = RoundedCornerShape(50),
+                        color = Color.White.copy(alpha = 0.22f)
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.LocationOn,
-                            contentDescription = "تغيير المنطقة",
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Text(
-                            text = selectedLocation.name,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-
-                if (isLoading && weatherData == null) {
-                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                } else if (weatherData != null) {
-                    val data = weatherData!!
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        CompactMetric(Icons.Default.WbSunny, "${data.temperatureC.toInt()}°")
-                        CompactMetric(Icons.Default.WaterDrop, "${data.humidityPercent}%")
-                        CompactMetric(Icons.Default.Air, "${data.windSpeedKmh.toInt()}")
-
-                        IconButton(
-                            onClick = { refreshTrigger++ },
-                            modifier = Modifier.size(36.dp)
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Default.Refresh,
-                                contentDescription = "تحديث الطقس",
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(18.dp)
+                                imageVector = Icons.Default.LocationOn,
+                                contentDescription = "تغيير المنطقة",
+                                tint = Color.White,
+                                modifier = Modifier.size(15.dp)
                             )
-                        }
-                        Icon(
-                            imageVector = if (isExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                } else if (errorMessage != null) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Text(
-                            text = errorMessage!!,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.error
-                        )
-                        IconButton(
-                            onClick = { refreshTrigger++ },
-                            modifier = Modifier.size(36.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Refresh,
-                                contentDescription = "إعادة المحاولة",
-                                tint = MaterialTheme.colorScheme.error,
-                                modifier = Modifier.size(16.dp)
+                            Text(
+                                text = selectedLocation.name,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
-                }
-            }
-
-            if (weatherData != null) {
-                val data = weatherData!!
-                val (badgeBg, badgeText, badgeIcon) = when (data.sprayStatus) {
-                    SpraySuitability.OPTIMAL -> Triple(
-                        semantic.safeContainer,
-                        semantic.safe,
-                        Icons.Default.CheckCircle
-                    )
-                    SpraySuitability.CAUTION -> Triple(
-                        semantic.warningContainer,
-                        semantic.warning,
-                        Icons.Default.Warning
-                    )
-                    SpraySuitability.UNSUITABLE -> Triple(
-                        semantic.dangerContainer,
-                        semantic.danger,
-                        Icons.Default.Warning
-                    )
-                }
-
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = badgeBg,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Icon(
-                            imageVector = badgeIcon,
-                            contentDescription = null,
-                            tint = badgeText,
-                            modifier = Modifier.size(15.dp)
-                        )
-                        Text(
-                            text = data.sprayAdvice,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = badgeText,
-                            maxLines = if (isExpanded) 3 else 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-
-                AnimatedVisibility(
-                    visible = isExpanded,
-                    enter = expandVertically(),
-                    exit = shrinkVertically()
-                ) {
-                    Column(
-                        modifier = Modifier.padding(top = 2.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Text(
-                            text = "${data.conditionText} • الرياح ${data.windSpeedKmh.toInt()} كم/س • التبخر ET₀ ≈ ${String.format(Locale.US, "%.1f", data.estimateDailyEt0Mm())} ملم/يوم",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        if (data.diseaseRiskAlert != null) {
-                            Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = semantic.warningContainer,
-                                modifier = Modifier.fillMaxWidth()
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (isLoading && weatherData == null) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp,
+                                color = Color.White
+                            )
+                        } else {
+                            IconButton(
+                                onClick = { refreshTrigger++ },
+                                modifier = Modifier.size(32.dp)
                             ) {
-                                Text(
-                                    text = data.diseaseRiskAlert,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = semantic.onWarningContainer,
-                                    modifier = Modifier.padding(10.dp)
+                                Icon(
+                                    imageVector = Icons.Default.Refresh,
+                                    contentDescription = "تحديث الطقس",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(18.dp)
                                 )
                             }
                         }
+                        IconButton(
+                            onClick = { if (weatherData != null) isExpanded = !isExpanded },
+                            modifier = Modifier.size(32.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (isExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                                contentDescription = if (isExpanded) "طي البطاقة" else "توسيع البطاقة",
+                                tint = Color.White,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
                     }
+                }
+
+                if (weatherData != null) {
+                    val data = weatherData!!
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                Text(
+                                    text = data.conditionText,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Color.White
+                                )
+                                Text(
+                                    text = "الطقس الحالي",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color.White
+                                )
+                            }
+                            Text(
+                                text = "${data.temperatureC.toInt()}°",
+                                style = MaterialTheme.typography.displayMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White
+                            )
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceAround,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            CompactMetric(Icons.Default.WaterDrop, "الرطوبة ${data.humidityPercent}%")
+                            CompactMetric(Icons.Default.Air, "الرياح ${data.windSpeedKmh.toInt()} كم/س")
+                            CompactMetric(Icons.Default.WbSunny, "المطر ${String.format(Locale.US, "%.1f", data.precipitationMm)} مم")
+                        }
+                    }
+
+                    val (sprayBg, sprayText, sprayIcon) = when (data.sprayStatus) {
+                        SpraySuitability.OPTIMAL -> Triple(
+                            Color(0xE51B6B43),
+                            Color.White,
+                            Icons.Default.CheckCircle
+                        )
+                        SpraySuitability.CAUTION -> Triple(
+                            Color(0xE5A85A13),
+                            Color.White,
+                            Icons.Default.Warning
+                        )
+                        SpraySuitability.UNSUITABLE -> Triple(
+                            Color(0xE5A83232),
+                            Color.White,
+                            Icons.Default.Warning
+                        )
+                    }
+                    AnimatedVisibility(
+                        visible = isExpanded,
+                        enter = expandVertically(),
+                        exit = shrinkVertically()
+                    ) {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = sprayBg,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(7.dp)
+                        ) {
+                            Icon(
+                                imageVector = sprayIcon,
+                                contentDescription = null,
+                                tint = sprayText,
+                                modifier = Modifier.size(17.dp)
+                            )
+                            Text(
+                                text = data.sprayAdvice,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = sprayText,
+                                maxLines = if (isExpanded) 6 else 2,
+                                overflow = TextOverflow.Clip
+                            )
+                        }
+                    }
+                    }
+
+                    AnimatedVisibility(
+                        visible = isExpanded,
+                        enter = expandVertically(),
+                        exit = shrinkVertically()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(top = 1.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = "الرياح: ${data.windSpeedKmh.toInt()} كم/س • التبخر اليومي ET₀ ≈ ${String.format(Locale.US, "%.1f", data.estimateDailyEt0Mm())} ملم",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color.White
+                            )
+                            if (data.diseaseRiskAlert != null) {
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = Color.White.copy(alpha = 0.88f),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(
+                                        text = data.diseaseRiskAlert,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color(0xFF24415B),
+                                        modifier = Modifier.padding(9.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                } else if (errorMessage != null) {
+                    Text(
+                        text = errorMessage!!,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color.White
+                    )
                 }
             }
         }
@@ -563,20 +618,23 @@ fun AgriWeatherCard(
 @Composable
 private fun CompactMetric(icon: ImageVector, text: String) {
     Row(
+        modifier = Modifier
+            .background(Color.White.copy(alpha = 0.17f), RoundedCornerShape(10.dp))
+            .padding(horizontal = 6.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(3.dp)
+        horizontalArrangement = Arrangement.spacedBy(2.dp)
     ) {
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(14.dp)
+            tint = Color.White.copy(alpha = 0.92f),
+            modifier = Modifier.size(13.dp)
         )
         Text(
             text = text,
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurface
+            color = Color.White
         )
     }
 }
@@ -587,22 +645,10 @@ private fun LocationPickerDialog(
     onSelectLocation: (AgriLocation) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val scope = rememberCoroutineScope()
     var searchQuery by remember { mutableStateOf("") }
     var searchResults by remember { mutableStateOf<List<AgriLocation>>(emptyList()) }
     var isSearching by remember { mutableStateOf(false) }
-
-    LaunchedEffect(searchQuery) {
-        val clean = searchQuery.trim()
-        if (clean.length < 2) {
-            searchResults = emptyList()
-            isSearching = false
-            return@LaunchedEffect
-        }
-        isSearching = true
-        delay(350)
-        searchResults = WeatherRepository.searchCity(clean)
-        isSearching = false
-    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -611,22 +657,32 @@ private fun LocationPickerDialog(
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
                     value = searchQuery,
-                    onValueChange = { searchQuery = it },
-                    label = { Text("ابحث عن بلدية أو مدينة") },
+                    onValueChange = { q ->
+                        searchQuery = q
+                        if (q.trim().length >= 2) {
+                            scope.launch {
+                                isSearching = true
+                                searchResults = WeatherRepository.searchCity(q)
+                                isSearching = false
+                            }
+                        } else {
+                            searchResults = emptyList()
+                        }
+                    },
+                    label = { Text("ابحث عن بلدية أو مدينة...") },
                     leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                     singleLine = true,
-                    shape = MaterialTheme.shapes.small,
                     modifier = Modifier.fillMaxWidth()
                 )
 
                 if (isSearching) {
-                    CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                    CircularProgressIndicator(modifier = Modifier.size(20.dp))
                 } else if (searchResults.isNotEmpty()) {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         searchResults.forEach { loc ->
                             Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                shape = RoundedCornerShape(8.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clickable { onSelectLocation(loc) }
@@ -641,10 +697,10 @@ private fun LocationPickerDialog(
                     }
                 }
 
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                HorizontalDivider()
 
                 Text(
-                    text = "مناطق فلاحية سريعة",
+                    text = "أو اختر منطقة سريعة:",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -685,52 +741,48 @@ fun WeatherContextBanner(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    val semantic = AgriTheme.semantic
-    val weather = remember(mode) { WeatherRepository.getCachedWeather(context) } ?: return
+    val weather = remember { WeatherRepository.getCachedWeather(context) } ?: return
     val clipboard = LocalClipboardManager.current
     var copied by remember { mutableStateOf(false) }
     var expanded by remember { mutableStateOf(false) }
 
-    val (compactTitle, fullAdvice, accentColor, containerColor) = when (mode) {
+    val (compactTitle, fullAdvice, accentColor) = when (mode) {
         WeatherContextMode.IRRIGATION -> {
             val et0 = String.format(Locale.US, "%.1f", weather.estimateDailyEt0Mm())
             val rainNote = if (weather.precipitationMm > 0.5) {
-                " • أمطار ${weather.precipitationMm} ملم"
+                " • أمطار ${weather.precipitationMm} ملم (اخفض الري)"
             } else {
-                " • ET₀ ≈ $et0 ملم/يوم"
+                " • التبخر ET₀ ≈ $et0 ملم/يوم"
             }
-            Quadruple(
+            Triple(
                 "${weather.locationName}: ${weather.temperatureC.toInt()}°م$rainNote",
                 "الرطوبة ${weather.humidityPercent}% والرياح ${weather.windSpeedKmh.toInt()} كم/س. يُنصح بضبط التبخر اليومي على $et0 ملم/يوم.",
-                semantic.water,
-                semantic.waterContainer
+                MaterialTheme.colorScheme.primary
             )
         }
         WeatherContextMode.FERTILIZER -> {
             val isUnsuitable = weather.sprayStatus == SpraySuitability.UNSUITABLE
             val shortStatus = when {
-                weather.precipitationMm > 2.0 -> "أمطار: قسّم دفعات N"
-                isUnsuitable -> "غير مناسب للرش الورقي الآن"
-                else -> "مناسب للتسميد (${weather.temperatureC.toInt()}°م)"
+                weather.precipitationMm > 2.0 -> "أمطار: قسّم دفعات النيتروجين (N)"
+                isUnsuitable -> "تنبيه: الجو غير مناسب للرش الورقي"
+                else -> "الطقس مناسب للتسميد (${weather.temperatureC.toInt()}°م)"
             }
             val detail = when {
                 weather.precipitationMm > 2.0 -> "الأمطار المسجلة (${weather.precipitationMm} ملم) قد تغسل النيتروجين؛ قسّم السماد على دفعات."
                 isUnsuitable -> weather.sprayAdvice
                 else -> "درجة الحرارة (${weather.temperatureC.toInt()}°م) والرطوبة (${weather.humidityPercent}%) مناسبتان للتسميد الأرضي والورقي."
             }
-            Quadruple(
+            Triple(
                 "${weather.locationName} • $shortStatus",
                 detail,
-                if (isUnsuitable) semantic.danger else semantic.safe,
-                if (isUnsuitable) semantic.dangerContainer else semantic.safeContainer
+                if (isUnsuitable) MaterialTheme.colorScheme.error else Color(0xFF2E7D32)
             )
         }
         WeatherContextMode.NOTEBOOK -> {
-            Quadruple(
+            Triple(
                 weather.toFieldNoteSummary(),
                 "اضغط «نسخ» لإرفاق هذه الظروف الجوية في ملاحظات التجربة أو المعاملة الحقلية.",
-                MaterialTheme.colorScheme.secondary,
-                MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f)
+                MaterialTheme.colorScheme.secondary
             )
         }
     }
@@ -739,11 +791,11 @@ fun WeatherContextBanner(
         modifier = modifier
             .fillMaxWidth()
             .clickable { expanded = !expanded },
-        shape = MaterialTheme.shapes.small,
-        color = containerColor
+        shape = RoundedCornerShape(12.dp),
+        color = accentColor.copy(alpha = 0.09f)
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             Row(
@@ -761,8 +813,7 @@ fun WeatherContextBanner(
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.SemiBold,
                     color = accentColor,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                    maxLines = 2,
                     modifier = Modifier.weight(1f)
                 )
                 if (mode == WeatherContextMode.NOTEBOOK) {
@@ -776,7 +827,7 @@ fun WeatherContextBanner(
                                 clipboard.setText(AnnotatedString(weather.toFieldNoteSummary()))
                                 copied = true
                             }
-                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                            .padding(horizontal = 4.dp, vertical = 2.dp)
                     )
                 }
                 Icon(
@@ -797,10 +848,3 @@ fun WeatherContextBanner(
         }
     }
 }
-
-private data class Quadruple<A, B, C, D>(
-    val first: A,
-    val second: B,
-    val third: C,
-    val fourth: D
-)

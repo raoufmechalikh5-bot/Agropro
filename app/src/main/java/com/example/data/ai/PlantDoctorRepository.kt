@@ -58,42 +58,29 @@ class PlantDoctorRepository {
             val partsArray = JSONArray()
             for (bitmap in bitmaps.take(3)) {
                 val largest = max(bitmap.width, bitmap.height)
-                var scaled: Bitmap? = null
-                var converted: Bitmap? = null
-                try {
-                    var img = bitmap
-                    if (largest > 512) {
-                        val r = 512f / largest
-                        scaled = bitmap.scale(
-                            (bitmap.width * r).toInt().coerceAtLeast(1),
-                            (bitmap.height * r).toInt().coerceAtLeast(1)
-                        )
-                        img = scaled
-                    }
-                    if (img.config != Bitmap.Config.ARGB_8888) {
-                        converted = img.copy(Bitmap.Config.ARGB_8888, false)
-                        img = converted
-                    }
-                    val out = ByteArrayOutputStream()
-                    img.compress(Bitmap.CompressFormat.JPEG, 75, out)
-                    val b64 = Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
-
-                    partsArray.put(
-                        JSONObject().put(
-                            "inline_data",
-                            JSONObject()
-                                .put("mime_type", "image/jpeg")
-                                .put("data", b64)
-                        )
+                var img = bitmap
+                if (largest > 512) {
+                    val r = 512f / largest
+                    img = bitmap.scale(
+                        (bitmap.width * r).toInt().coerceAtLeast(1),
+                        (bitmap.height * r).toInt().coerceAtLeast(1)
                     )
-                } finally {
-                    if (converted != null && converted !== bitmap && converted !== scaled) {
-                        converted.recycle()
-                    }
-                    if (scaled != null && scaled !== bitmap) {
-                        scaled.recycle()
-                    }
                 }
+                if (img.config != Bitmap.Config.ARGB_8888) {
+                    img = img.copy(Bitmap.Config.ARGB_8888, false)
+                }
+                val out = ByteArrayOutputStream()
+                img.compress(Bitmap.CompressFormat.JPEG, 75, out)
+                val b64 = Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
+
+                partsArray.put(
+                    JSONObject().put(
+                        "inline_data",
+                        JSONObject()
+                            .put("mime_type", "image/jpeg")
+                            .put("data", b64)
+                    )
+                )
             }
 
             val systemInstructionText =
@@ -141,7 +128,6 @@ class PlantDoctorRepository {
             var lastErrorMsg = "تعذر الاتصال بخدمة الذكاء الاصطناعي."
 
             for (modelName in MODELS) {
-                var conn: HttpURLConnection? = null
                 try {
                     val wrapperBody = JSONObject().apply {
                         put("model", modelName)
@@ -152,80 +138,85 @@ class PlantDoctorRepository {
                         return@withContext Result.failure(Exception("حجم الصور المرفقة كبير جداً. يرجى تقليل عدد الصور أو اختيار صور أصغر."))
                     }
 
-                    conn = (URL(PROXY_URL).openConnection() as HttpURLConnection).apply {
-                        requestMethod = "POST"
-                        connectTimeout = 15_000
-                        readTimeout = 40_000
-                        doOutput = true
-                        setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+                    val conn = URL(PROXY_URL).openConnection() as HttpURLConnection
+                    try {
+                        conn.requestMethod = "POST"
+                        conn.connectTimeout = 15_000
+                        conn.readTimeout = 40_000
+                        conn.doOutput = true
+                        conn.setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+                        conn.setRequestProperty("Accept", "application/json")
                         if (!appCheckToken.isNullOrBlank()) {
-                            setRequestProperty("X-Firebase-AppCheck", appCheckToken)
+                            conn.setRequestProperty("X-Firebase-AppCheck", appCheckToken)
                         }
-                    }
-                    conn.outputStream.use { it.write(bodyBytes) }
-
-                    val code = conn.responseCode
-                    val text = (if (code in 200..299) conn.inputStream else conn.errorStream)
-                        ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
-
-                    if (code !in 200..299) {
-                        Log.e(TAG, "HTTP $code on $modelName")
-                        val apiMsg = try {
-                            JSONObject(text).getJSONObject("error").getString("message")
-                        } catch (_: Exception) {
-                            "رمز الخطأ $code"
+                        conn.outputStream.use {
+                            it.write(bodyBytes)
                         }
-                        lastErrorMsg = "[$modelName] $apiMsg"
-                        continue
-                    }
 
-                    val parts = JSONObject(text).getJSONArray("candidates").getJSONObject(0)
-                        .getJSONObject("content").getJSONArray("parts")
-                    val raw = buildString {
-                        for (i in 0 until parts.length()) {
-                            val part = parts.getJSONObject(i)
-                            if (!part.optBoolean("thought", false)) {
-                                append(part.optString("text"))
+                        val code = conn.responseCode
+                        val responseBody = (if (code in 200..299) conn.inputStream else conn.errorStream)
+                            ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
+
+                        if (code !in 200..299) {
+                            // Avoid logging the full server response, which may contain internal details.
+                            Log.w(TAG, "HTTP $code on $modelName")
+                            val apiMsg = try {
+                                JSONObject(responseBody).getJSONObject("error").getString("message")
+                            } catch (e: Exception) {
+                                "رمز الخطأ $code"
+                            }
+                            lastErrorMsg = "[$modelName] $apiMsg"
+                            continue
+                        }
+
+                        val parts = JSONObject(responseBody).getJSONArray("candidates").getJSONObject(0)
+                            .getJSONObject("content").getJSONArray("parts")
+                        val raw = buildString {
+                            for (i in 0 until parts.length()) {
+                                val part = parts.getJSONObject(i)
+                                if (!part.optBoolean("thought", false)) {
+                                    append(part.optString("text"))
+                                }
+                            }
+                        }.trim().removePrefix("```json").removePrefix("```").removeSuffix("```").trim()
+
+                        if (raw.isBlank()) {
+                            lastErrorMsg = "[$modelName] أرجع الخادم رداً فارغاً."
+                            continue
+                        }
+
+                        val json = JSONObject(raw)
+                        val arr = json.optJSONArray("recommendations")
+                        val recs = buildList {
+                            if (arr != null) for (i in 0 until arr.length()) {
+                                val item = arr.optString(i)
+                                if (item.isNotBlank()) add(item)
                             }
                         }
-                    }.trim().removePrefix("```json").removePrefix("```").removeSuffix("```").trim()
 
-                    if (raw.isBlank()) {
-                        lastErrorMsg = "[$modelName] أرجع الخادم رداً فارغاً."
-                        continue
-                    }
-
-                    val json = JSONObject(raw)
-                    val arr = json.optJSONArray("recommendations")
-                    val recs = buildList {
-                        if (arr != null) for (i in 0 until arr.length()) {
-                            val s = arr.optString(i)
-                            if (s.isNotBlank()) add(s)
-                        }
-                    }
-
-                    return@withContext Result.success(
-                        PlantDiagnosisResult(
-                            cropNameAr = json.optString("cropNameAr", "نبات غير محدد"),
-                            diseaseNameAr = json.optString("diseaseNameAr", "تشخيص غير محدد"),
-                            scientificName = json.optString("scientificName", "Unknown species"),
-                            cause = json.optString("cause", "فطري"),
-                            severity = json.optString("severity", "متوسطة"),
-                            confidencePercent = json.optInt("confidencePercent", 85).coerceIn(0, 100),
-                            clarificationNeeded = json.optString("clarificationNeeded", "").trim(),
-                            activeIngredient = json.optString("activeIngredient", "يرجى استشارة مهندس وقاية النبات"),
-                            phiDays = json.optString("phiDays", "حسب بطاقة المبيد"),
-                            summary = json.optString("summary", ""),
-                            recommendations = recs
+                        return@withContext Result.success(
+                            PlantDiagnosisResult(
+                                cropNameAr = json.optString("cropNameAr", "نبات غير محدد"),
+                                diseaseNameAr = json.optString("diseaseNameAr", "تشخيص غير محدد"),
+                                scientificName = json.optString("scientificName", "Unknown species"),
+                                cause = json.optString("cause", "فطري"),
+                                severity = json.optString("severity", "متوسطة"),
+                                confidencePercent = json.optInt("confidencePercent", 85).coerceIn(0, 100),
+                                clarificationNeeded = json.optString("clarificationNeeded", "").trim(),
+                                activeIngredient = json.optString("activeIngredient", "يرجى استشارة مهندس وقاية النبات"),
+                                phiDays = json.optString("phiDays", "حسب بطاقة المبيد"),
+                                summary = json.optString("summary", ""),
+                                recommendations = recs
+                            )
                         )
-                    )
+                    } finally {
+                        conn.disconnect()
+                    }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
                     Log.w(TAG, "Error with model $modelName: ${e.message}")
                     lastErrorMsg = "[$modelName] ${e.localizedMessage ?: "خطأ في الاتصال"}"
-                } finally {
-                    conn?.disconnect()
                 }
             }
 

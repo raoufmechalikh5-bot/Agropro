@@ -16,16 +16,24 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.rememberDrawerState
+import androidx.compose.material3.NavigationDrawerItem
+import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.DrawerValue
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -36,27 +44,28 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Biotech
 import androidx.compose.material.icons.filled.Calculate
-import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.Eco
 import androidx.compose.material.icons.filled.Grass
 import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.MenuBook
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Science
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.outlined.Biotech
 import androidx.compose.material.icons.outlined.Calculate
 import androidx.compose.material.icons.outlined.Grass
 import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material.icons.outlined.Science
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -65,10 +74,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -89,10 +99,12 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -109,20 +121,25 @@ import com.example.data.local.FertilizerCalculationRepository
 import com.example.data.local.ThemePreference
 import com.example.data.local.ThemePreferencesRepository
 import com.example.reminders.RemindersDialog
-import com.example.ui.calculator.CalculatorScreen
-import com.example.ui.calculator.CalculatorViewModel
+import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.Cloud
 import com.example.ui.calendar.AgriCalendarDialog
+import com.example.ui.calculator.CalculatorViewModel
 import com.example.ui.encyclopedia.EncyclopediaScreen
 import com.example.ui.encyclopedia.EncyclopediaViewModel
-import com.example.ui.fertilizer.FertilizerCalculatorScreen
+import com.example.ui.farm.SmartFarmScreen
 import com.example.ui.fertilizer.FertilizerCalculatorViewModel
+import com.example.ui.calculator.UnifiedAgronomyScreen
 import com.example.ui.notebook.NotebookScreen
 import com.example.ui.notebook.NotebookViewModel
 import com.example.ui.plantdoctor.PlantDoctorScreen
 import com.example.ui.plantdoctor.PlantDoctorViewModel
+import com.example.ui.live.AgroLiveScreen
+import com.example.ui.live.AgroLiveViewModel
+import com.example.ui.weather.AgriWeatherScreen
 import com.example.ui.theme.AgriProTheme
-import com.example.ui.theme.LocalBottomBarClearance
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 
 sealed class AgriDestination(
     val route: String,
@@ -173,13 +190,13 @@ sealed class AgriDestination(
 }
 
 private val destinations = listOf(
-    AgriDestination.PlantDoctor,
-    AgriDestination.FertilizerCalculator,
     AgriDestination.Calculator,
+    AgriDestination.PlantDoctor,
     AgriDestination.Encyclopedia,
     AgriDestination.Notebook
 )
 
+// منحنى حركة حريري فائق السلاسة (Ultra-Smooth Quintic Easing)
 private val UltraSmoothEasing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -190,6 +207,8 @@ fun AgriProApp() {
     val scope = rememberCoroutineScope()
     var showReminders by remember { mutableStateOf(false) }
     var showCalendar by remember { mutableStateOf(false) }
+    var showSettings by remember { mutableStateOf(false) }
+    var showSplash by remember { mutableStateOf(true) }
 
     val themePrefsRepo = remember { ThemePreferencesRepository(context) }
     val themePref by themePrefsRepo.themePreference.collectAsStateWithLifecycle(
@@ -216,6 +235,7 @@ fun AgriProApp() {
     val database = remember { AgriProDatabase.getInstance(context) }
     val experimentRepo = remember {
         ExperimentRepository(
+            database = database,
             experimentDao = database.experimentDao(),
             measurementDao = database.measurementDao(),
             diagnosisHistoryDao = database.diagnosisHistoryDao(),
@@ -229,6 +249,7 @@ fun AgriProApp() {
     }
     val aiRepo = remember { PlantDoctorRepository() }
 
+    val agroLiveViewModel: AgroLiveViewModel = viewModel()
     val plantDoctorViewModel: PlantDoctorViewModel = viewModel(
         factory = PlantDoctorViewModel.Factory(aiRepo, experimentRepo)
     )
@@ -245,244 +266,410 @@ fun AgriProApp() {
         factory = NotebookViewModel.Factory(experimentRepo)
     )
 
-    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+    CompositionLocalProvider(LocalLayoutDirection provides if (com.example.LocaleHelper.getLanguage(context) == "ar") LayoutDirection.Rtl else LayoutDirection.Ltr) {
         AgriProTheme(darkTheme = useDarkTheme) {
             val navController = rememberNavController()
             val navBackStackEntry by navController.currentBackStackEntryAsState()
             val currentRoute = navBackStackEntry?.destination?.route ?: AgriDestination.PlantDoctor.route
-            val currentDest = destinations.firstOrNull { it.route == currentRoute } ?: AgriDestination.PlantDoctor
-
-            val navigateToTab: (String) -> Unit = { route ->
-                if (currentRoute != route) {
-                    navController.navigate(route) {
-                        popUpTo(navController.graph.findStartDestination().id) {
-                            saveState = true
-                        }
-                        launchSingleTop = true
-                        restoreState = true
-                    }
-                }
-            }
+            val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
 
             BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                 val useNavigationRail = maxWidth >= 680.dp
-                val bottomClearance = if (useNavigationRail) 20.dp else 104.dp
 
-                CompositionLocalProvider(LocalBottomBarClearance provides bottomClearance) {
-                    Scaffold(
-                        containerColor = MaterialTheme.colorScheme.background,
-                        contentWindowInsets = WindowInsets.safeDrawing,
-                        topBar = {
-                            Column {
-                                TopAppBar(
-                                    colors = TopAppBarDefaults.topAppBarColors(
-                                        containerColor = MaterialTheme.colorScheme.background
-                                    ),
-                                    title = {
-                                        Column {
-                                            Text(
-                                                text = stringResource(currentDest.labelRes),
-                                                style = MaterialTheme.typography.titleLarge,
-                                                fontWeight = FontWeight.Bold,
-                                                color = MaterialTheme.colorScheme.onBackground,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
+                ModalNavigationDrawer(
+                    drawerState = drawerState,
+                    gesturesEnabled = true,
+                    drawerContent = {
+                        ModalDrawerSheet(
+                            drawerContainerColor = MaterialTheme.colorScheme.surface
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxHeight()
+                                    .verticalScroll(rememberScrollState())
+                                    .padding(horizontal = 14.dp, vertical = 18.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = "AgroPro",
+                                    style = MaterialTheme.typography.headlineSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
+                                )
+                                Text(
+                                    text = agroText("إدارة المزرعة"),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+                                )
+                                destinations.forEach { dest ->
+                                    val label = stringResource(dest.labelRes)
+                                    NavigationDrawerItem(
+                                        label = { Text(label) },
+                                        selected = currentRoute == dest.route || (currentRoute == AgriDestination.FertilizerCalculator.route && dest.route == AgriDestination.Calculator.route),
+                                        icon = {
+                                            Icon(
+                                                imageVector = if (currentRoute == dest.route || (currentRoute == AgriDestination.FertilizerCalculator.route && dest.route == AgriDestination.Calculator.route)) dest.selectedIcon else dest.unselectedIcon,
+                                                contentDescription = null
                                             )
-                                            if (currentDest == AgriDestination.PlantDoctor) {
-                                                Text(
-                                                    text = "AgroPro",
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = MaterialTheme.colorScheme.primary
-                                                )
+                                        },
+                                        onClick = {
+                                            scope.launch {
+                                                drawerState.close()
+                                                navController.navigate(dest.route) {
+                                                    popUpTo(navController.graph.findStartDestination().id) {
+                                                        saveState = true
+                                                    }
+                                                    launchSingleTop = true
+                                                    restoreState = true
+                                                }
+                                            }
+                                        },
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                }
+                                NavigationDrawerItem(
+                                    label = { Text(agroText("مزرعتي الذكية")) },
+                                    selected = currentRoute == "smart_farm",
+                                    icon = { Icon(Icons.Default.Eco, contentDescription = null) },
+                                    onClick = {
+                                        scope.launch {
+                                            drawerState.close()
+                                            navController.navigate("smart_farm") {
+                                                launchSingleTop = true
                                             }
                                         }
                                     },
-                                    actions = {
-                                        var menuExpanded by remember { mutableStateOf(false) }
-                                        Box {
-                                            IconButton(
-                                                onClick = { menuExpanded = true },
-                                                modifier = Modifier
-                                                    .size(48.dp)
-                                                    .testTag("top_menu_button")
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Default.MoreVert,
-                                                    contentDescription = "المزيد",
-                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                                )
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                NavigationDrawerItem(
+                                    label = { Text(agroText("الطقس الزراعي")) },
+                                    selected = currentRoute == "agri_weather",
+                                    icon = { Icon(Icons.Default.Cloud, contentDescription = null) },
+                                    onClick = {
+                                        scope.launch {
+                                            drawerState.close()
+                                            navController.navigate("agri_weather") {
+                                                launchSingleTop = true
                                             }
-                                            DropdownMenu(
-                                                expanded = menuExpanded,
-                                                onDismissRequest = { menuExpanded = false }
-                                            ) {
-                                                DropdownMenuItem(
-                                                    text = { Text("التذكيرات") },
-                                                    leadingIcon = {
-                                                        Icon(
-                                                            imageVector = Icons.Default.Notifications,
-                                                            contentDescription = null
-                                                        )
-                                                    },
-                                                    onClick = {
-                                                        menuExpanded = false
-                                                        showReminders = true
-                                                    }
-                                                )
-                                                DropdownMenuItem(
-                                                    text = { Text("التقويم الزراعي") },
-                                                    leadingIcon = {
-                                                        Icon(
-                                                            imageVector = Icons.Default.CalendarMonth,
-                                                            contentDescription = null
-                                                        )
-                                                    },
-                                                    onClick = {
-                                                        menuExpanded = false
-                                                        showCalendar = true
-                                                    }
-                                                )
-                                                DropdownMenuItem(
-                                                    text = { Text(if (useDarkTheme) "الوضع النهاري" else "الوضع الليلي") },
-                                                    leadingIcon = {
-                                                        Icon(
-                                                            imageVector = if (useDarkTheme) Icons.Default.LightMode else Icons.Default.DarkMode,
-                                                            contentDescription = null
-                                                        )
-                                                    },
-                                                    onClick = {
-                                                        menuExpanded = false
-                                                        scope.launch {
-                                                            val next = if (useDarkTheme) ThemePreference.LIGHT else ThemePreference.DARK
-                                                            themePrefsRepo.setThemePreference(next)
-                                                        }
-                                                    }
-                                                )
-                                            }
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                HorizontalDivider(
+                                    modifier = Modifier.padding(vertical = 8.dp),
+                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+                                )
+                                Text(
+                                    text = agroText("التخطيط والتنبيهات"),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+                                )
+                                NavigationDrawerItem(
+                                    label = { Text(agroText("التقويم الزراعي")) },
+                                    selected = false,
+                                    icon = { Icon(Icons.Default.CalendarMonth, contentDescription = null) },
+                                    onClick = {
+                                        scope.launch {
+                                            drawerState.close()
+                                            showCalendar = true
+                                        }
+                                    }
+                                )
+                                NavigationDrawerItem(
+                                    label = { Text(agroText("التنبيهات والتذكيرات")) },
+                                    selected = false,
+                                    icon = { Icon(Icons.Default.Notifications, contentDescription = null) },
+                                    onClick = {
+                                        scope.launch {
+                                            drawerState.close()
+                                            showReminders = true
                                         }
                                     }
                                 )
                                 HorizontalDivider(
-                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+                                    modifier = Modifier.padding(vertical = 8.dp),
+                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
                                 )
-                            }
-                        },
-                        bottomBar = {
-                            if (!useNavigationRail) {
-                                LiquidGlassNavigationBar(
-                                    destinations = destinations,
-                                    currentRoute = currentRoute,
-                                    useDarkTheme = useDarkTheme,
-                                    onSelectDestination = { dest -> navigateToTab(dest.route) }
+                                Text(
+                                    text = agroText("التخصيص"),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+                                )
+                                NavigationDrawerItem(
+                                    label = { Text(if (useDarkTheme) "التبديل إلى الوضع النهاري" else "التبديل إلى الوضع الليلي") },
+                                    selected = false,
+                                    icon = {
+                                        Icon(
+                                            if (useDarkTheme) Icons.Default.LightMode else Icons.Default.DarkMode,
+                                            contentDescription = null
+                                        )
+                                    },
+                                    onClick = {
+                                        scope.launch {
+                                            drawerState.close()
+                                            val next = if (useDarkTheme) ThemePreference.LIGHT else ThemePreference.DARK
+                                            themePrefsRepo.setThemePreference(next)
+                                        }
+                                    }
+                                )
+
+                                NavigationDrawerItem(
+                                    label = { Text(stringResource(R.string.settings_title)) },
+                                    selected = false,
+                                    icon = { Icon(Icons.Default.Settings, contentDescription = null) },
+                                    onClick = {
+                                        scope.launch {
+                                            drawerState.close()
+                                            showSettings = true
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxWidth()
                                 )
                             }
                         }
-                    ) { innerPadding ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(
-                                    top = innerPadding.calculateTopPadding(),
-                                    bottom = if (useNavigationRail) innerPadding.calculateBottomPadding() else 0.dp
-                                )
+                    }
+                ) {
+                Scaffold(
+                    contentWindowInsets = WindowInsets.safeDrawing,
+                    topBar = {
+                        if (currentRoute != "agro_live") {
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
+                            tonalElevation = 0.dp,
+                            shadowElevation = 4.dp
                         ) {
-                            if (useNavigationRail) {
-                                NavigationRail(
-                                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                                ) {
-                                    destinations.forEach { dest ->
-                                        val selected = currentRoute == dest.route
-                                        val label = stringResource(dest.labelRes)
-                                        NavigationRailItem(
-                                            selected = selected,
-                                            onClick = { navigateToTab(dest.route) },
-                                            icon = {
-                                                Icon(
-                                                    imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
-                                                    contentDescription = label
-                                                )
-                                            },
-                                            label = {
-                                                Text(
-                                                    text = label,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
-                                            },
-                                            modifier = Modifier.testTag(dest.testTag)
-                                        )
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                            CenterAlignedTopAppBar(
+                                colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
+                                    containerColor = Color.Transparent
+                                ),
+                                title = {
+                                    Text(
+                                        text = "AgroPro",
+                                        style = MaterialTheme.typography.titleLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                },
+                                navigationIcon = {
+                                    ColorOsIconButton(
+                                        onClick = { scope.launch { drawerState.open() } },
+                                        imageVector = Icons.Default.Menu,
+                                        contentDescription = agroText("فتح القائمة الرئيسية"),
+                                        modifier = Modifier.size(48.dp).testTag("top_menu_button")
+                                    )
+                                },
+                                actions = {
+                                    ColorOsIconButton(
+                                        onClick = { showReminders = true },
+                                        imageVector = Icons.Default.Notifications,
+                                        contentDescription = agroText("التنبيهات والتذكيرات"),
+                                        modifier = Modifier.testTag("top_notifications_button")
+                                    )
+                                    ColorOsIconButton(
+                                        onClick = { showCalendar = true },
+                                        imageVector = Icons.Default.CalendarMonth,
+                                        contentDescription = agroText("التقويم الزراعي"),
+                                        modifier = Modifier.testTag("top_calendar_button")
+                                    )
+                                }
+                            )
+                            HorizontalDivider(
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                            )
+                            }
+                        }
+                        }
+                    },
+                    bottomBar = {
+                        if (!useNavigationRail && currentRoute != "agro_live") {
+                            AgroBottomNavigationBar(
+                                destinations = destinations,
+                                currentRoute = currentRoute,
+                                onSelectDestination = { dest ->
+                                    if (currentRoute != dest.route) {
+                                        navController.navigate(dest.route) {
+                                            popUpTo(navController.graph.findStartDestination().id) {
+                                                saveState = true
+                                            }
+                                            launchSingleTop = true
+                                            restoreState = true
+                                        }
+                                    }
+                                },
+                                onSelectSmartFarm = {
+                                    if (currentRoute != "smart_farm") {
+                                        navController.navigate("smart_farm") {
+                                            popUpTo(navController.graph.findStartDestination().id) {
+                                                saveState = true
+                                            }
+                                            launchSingleTop = true
+                                            restoreState = true
+                                        }
                                     }
                                 }
-                            }
-
-                            NavHost(
-                                navController = navController,
-                                startDestination = AgriDestination.PlantDoctor.route,
-                                modifier = Modifier.weight(1f),
-                                enterTransition = {
-                                    val fromIndex = destinations.indexOfFirst { it.route == initialState.destination.route }
-                                    val toIndex = destinations.indexOfFirst { it.route == targetState.destination.route }
-                                    val direction = if (toIndex >= fromIndex) -1 else 1
-                                    slideInHorizontally(
-                                        animationSpec = tween(durationMillis = 320, easing = UltraSmoothEasing),
-                                        initialOffsetX = { fullWidth -> direction * (fullWidth / 8) }
-                                    ) + fadeIn(
-                                        animationSpec = tween(durationMillis = 280, easing = UltraSmoothEasing)
-                                    ) + scaleIn(
-                                        initialScale = 0.99f,
-                                        animationSpec = tween(durationMillis = 320, easing = UltraSmoothEasing)
-                                    )
-                                },
-                                exitTransition = {
-                                    val fromIndex = destinations.indexOfFirst { it.route == initialState.destination.route }
-                                    val toIndex = destinations.indexOfFirst { it.route == targetState.destination.route }
-                                    val direction = if (toIndex >= fromIndex) 1 else -1
-                                    slideOutHorizontally(
-                                        animationSpec = tween(durationMillis = 280, easing = UltraSmoothEasing),
-                                        targetOffsetX = { fullWidth -> direction * (fullWidth / 10) }
-                                    ) + fadeOut(
-                                        animationSpec = tween(durationMillis = 200, easing = UltraSmoothEasing)
-                                    ) + scaleOut(
-                                        targetScale = 0.99f,
-                                        animationSpec = tween(durationMillis = 280, easing = UltraSmoothEasing)
-                                    )
-                                },
-                                popEnterTransition = {
-                                    fadeIn(animationSpec = tween(durationMillis = 260, easing = UltraSmoothEasing))
-                                },
-                                popExitTransition = {
-                                    fadeOut(animationSpec = tween(durationMillis = 200, easing = UltraSmoothEasing))
-                                }
+                            )
+                        }
+                    }
+                ) { innerPadding ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(
+                                top = innerPadding.calculateTopPadding(),
+                                bottom = innerPadding.calculateBottomPadding()
+                            )
+                    ) {
+                        if (useNavigationRail && currentRoute != "agro_live") {
+                            NavigationRail(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerLow
                             ) {
-                                composable(AgriDestination.PlantDoctor.route) {
-                                    PlantDoctorScreen(
-                                        viewModel = plantDoctorViewModel,
-                                        onOpenInNpkCalculator = { cropNameAr, diseaseNameAr ->
-                                            fertilizerCalculatorViewModel.applyDiagnosisContext(cropNameAr, diseaseNameAr)
-                                            navigateToTab(AgriDestination.FertilizerCalculator.route)
+                                destinations.forEach { dest ->
+                                    val selected = currentRoute == dest.route || (currentRoute == AgriDestination.FertilizerCalculator.route && dest.route == AgriDestination.Calculator.route)
+                                    val label = stringResource(dest.labelRes)
+                                    NavigationRailItem(
+                                        selected = selected,
+                                        onClick = {
+                                            navController.navigate(dest.route) {
+                                                popUpTo(navController.graph.findStartDestination().id) {
+                                                    saveState = true
+                                                }
+                                                launchSingleTop = true
+                                                restoreState = true
+                                            }
                                         },
-                                        onNavigateToNotebook = {
-                                            navigateToTab(AgriDestination.Notebook.route)
-                                        }
+                                        icon = {
+                                            Icon(
+                                                imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
+                                                contentDescription = label
+                                            )
+                                        },
+                                        label = {
+                                            Text(
+                                                text = label,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        },
+                                        modifier = Modifier.testTag(dest.testTag)
                                     )
                                 }
-                                composable(AgriDestination.FertilizerCalculator.route) {
-                                    FertilizerCalculatorScreen(viewModel = fertilizerCalculatorViewModel)
-                                }
-                                composable(AgriDestination.Calculator.route) {
-                                    CalculatorScreen(
-                                        viewModel = calculatorViewModel,
-                                        onOpenNpkCalculator = {
-                                            navigateToTab(AgriDestination.FertilizerCalculator.route)
+                            }
+                        }
+
+                        NavHost(
+                            navController = navController,
+                            startDestination = AgriDestination.PlantDoctor.route,
+                            modifier = Modifier.weight(1f),
+                            enterTransition = {
+                                val fromIndex = destinations.indexOfFirst { it.route == initialState.destination.route }
+                                val toIndex = destinations.indexOfFirst { it.route == targetState.destination.route }
+                                val direction = if (toIndex >= fromIndex) -1 else 1
+                                slideInHorizontally(
+                                    animationSpec = tween(durationMillis = 420, easing = UltraSmoothEasing),
+                                    initialOffsetX = { fullWidth -> direction * (fullWidth / 10) }
+                                ) + fadeIn(
+                                    animationSpec = tween(durationMillis = 360, easing = UltraSmoothEasing)
+                                ) + scaleIn(
+                                    initialScale = 0.985f,
+                                    animationSpec = tween(durationMillis = 420, easing = UltraSmoothEasing)
+                                )
+                            },
+                            exitTransition = {
+                                val fromIndex = destinations.indexOfFirst { it.route == initialState.destination.route }
+                                val toIndex = destinations.indexOfFirst { it.route == targetState.destination.route }
+                                val direction = if (toIndex >= fromIndex) 1 else -1
+                                slideOutHorizontally(
+                                    animationSpec = tween(durationMillis = 380, easing = UltraSmoothEasing),
+                                    targetOffsetX = { fullWidth -> direction * (fullWidth / 12) }
+                                ) + fadeOut(
+                                    animationSpec = tween(durationMillis = 300, easing = UltraSmoothEasing)
+                                ) + scaleOut(
+                                    targetScale = 0.992f,
+                                    animationSpec = tween(durationMillis = 380, easing = UltraSmoothEasing)
+                                )
+                            },
+                            popEnterTransition = {
+                                val fromIndex = destinations.indexOfFirst { it.route == initialState.destination.route }
+                                val toIndex = destinations.indexOfFirst { it.route == targetState.destination.route }
+                                val direction = if (toIndex >= fromIndex) -1 else 1
+                                slideInHorizontally(
+                                    animationSpec = tween(durationMillis = 420, easing = UltraSmoothEasing),
+                                    initialOffsetX = { fullWidth -> direction * (fullWidth / 10) }
+                                ) + fadeIn(
+                                    animationSpec = tween(durationMillis = 360, easing = UltraSmoothEasing)
+                                ) + scaleIn(
+                                    initialScale = 0.985f,
+                                    animationSpec = tween(durationMillis = 420, easing = UltraSmoothEasing)
+                                )
+                            },
+                            popExitTransition = {
+                                val fromIndex = destinations.indexOfFirst { it.route == initialState.destination.route }
+                                val toIndex = destinations.indexOfFirst { it.route == targetState.destination.route }
+                                val direction = if (toIndex >= fromIndex) 1 else -1
+                                slideOutHorizontally(
+                                    animationSpec = tween(durationMillis = 380, easing = UltraSmoothEasing),
+                                    targetOffsetX = { fullWidth -> direction * (fullWidth / 12) }
+                                ) + fadeOut(
+                                    animationSpec = tween(durationMillis = 300, easing = UltraSmoothEasing)
+                                ) + scaleOut(
+                                    targetScale = 0.992f,
+                                    animationSpec = tween(durationMillis = 380, easing = UltraSmoothEasing)
+                                )
+                            }
+                        ) {
+                            composable(AgriDestination.PlantDoctor.route) {
+                                PlantDoctorScreen(
+                                    viewModel = plantDoctorViewModel,
+                                    onOpenLiveAssistant = { navController.navigate("agro_live") },
+                                    onOpenInNpkCalculator = { cropNameAr, diseaseNameAr ->
+                                        fertilizerCalculatorViewModel.applyDiagnosisContext(cropNameAr, diseaseNameAr)
+                                        navController.navigate(AgriDestination.FertilizerCalculator.route) {
+                                            popUpTo(navController.graph.findStartDestination().id) {
+                                                saveState = true
+                                            }
+                                            launchSingleTop = true
+                                            restoreState = true
                                         }
-                                    )
-                                }
-                                composable(AgriDestination.Encyclopedia.route) {
-                                    EncyclopediaScreen(viewModel = encyclopediaViewModel)
-                                }
-                                composable(AgriDestination.Notebook.route) {
-                                    NotebookScreen(viewModel = notebookViewModel)
-                                }
+                                    },
+
+                                )
+                            }
+                            composable("agro_live") {
+                                AgroLiveScreen(
+                                    viewModel = agroLiveViewModel,
+                                    onClose = { navController.popBackStack() }
+                                )
+                            }
+                            composable("agri_weather") {
+                                AgriWeatherScreen()
+                            }
+                            composable("smart_farm") {
+                                SmartFarmScreen(farmDao = database.smartFarmDao(), farmNdviDao = database.farmNdviDao())
+                            }
+                            composable(AgriDestination.FertilizerCalculator.route) {
+                                UnifiedAgronomyScreen(
+                                    calculatorViewModel = calculatorViewModel,
+                                    fertilizerViewModel = fertilizerCalculatorViewModel,
+                                    initialNpkMode = true
+                                )
+                            }
+                            composable(AgriDestination.Calculator.route) {
+                                UnifiedAgronomyScreen(
+                                    calculatorViewModel = calculatorViewModel,
+                                    fertilizerViewModel = fertilizerCalculatorViewModel
+                                )
+                            }
+                            composable(AgriDestination.Encyclopedia.route) {
+                                EncyclopediaScreen(viewModel = encyclopediaViewModel)
+                            }
+                            composable(AgriDestination.Notebook.route) {
+                                NotebookScreen(viewModel = notebookViewModel)
                             }
                         }
                     }
@@ -494,153 +681,256 @@ fun AgriProApp() {
                 if (showCalendar) {
                     AgriCalendarDialog(onDismiss = { showCalendar = false })
                 }
+                if (showSettings) {
+                    AgroProSettingsDialog(
+                        themePreference = themePref,
+                        onThemeChange = { themePrefsRepo.setThemePreference(it) },
+                        onLanguageChange = { language ->
+                            com.example.LocaleHelper.setLocale(context, language)
+                            (context as? Activity)?.recreate()
+                        },
+                        onDismiss = { showSettings = false }
+                    )
+                }
+                }
+                if (showSplash) {
+                    AgroProSplash(onFinished = { showSplash = false })
+                }
+            }
+        }
+    }
+}
+
+
+
+@Composable
+private fun AgroProSplash(onFinished: () -> Unit) {
+    var contentVisible by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        contentVisible = true
+        delay(1900)
+        contentVisible = false
+        delay(420)
+        onFinished()
+    }
+    val contentAlpha by animateFloatAsState(if (contentVisible) 1f else 0f, tween(420, easing = UltraSmoothEasing), label = "SplashContentAlpha")
+    val contentScale by animateFloatAsState(if (contentVisible) 1f else 0.82f, tween(720, easing = UltraSmoothEasing), label = "SplashContentScale")
+    Box(modifier = Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Color(0xFF8A6849), Color(0xFF493729), Color(0xFF211A14)))), contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center, modifier = Modifier.graphicsLayer {
+            alpha = contentAlpha
+            scaleX = contentScale
+            scaleY = contentScale
+        }) {
+            Image(painter = painterResource(id = R.drawable.agripro_brand_mark), contentDescription = "AgroPro", modifier = Modifier.size(164.dp))
+            Spacer(modifier = Modifier.height(18.dp))
+            Text(text = "AgroPro", color = Color(0xFFF5EBDD), fontSize = 34.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(text = "SMART AGRICULTURE", color = Color(0xFFD5B38C), fontSize = 11.sp, letterSpacing = 3.sp)
+        }
+    }
+}
+
+@Composable
+private fun AgroBottomNavigationBar(
+    destinations: List<AgriDestination>,
+    currentRoute: String,
+    onSelectDestination: (AgriDestination) -> Unit,
+    onSelectSmartFarm: () -> Unit
+) {
+    val barShape = RoundedCornerShape(24.dp)
+
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = 14.dp, vertical = 8.dp)
+            .height(82.dp)
+            .clip(barShape),
+        shape = barShape,
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
+        tonalElevation = 0.dp,
+        shadowElevation = 12.dp
+    ) {
+        Row(
+            modifier = Modifier.fillMaxSize().padding(horizontal = 4.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            destinations.forEachIndexed { index, dest ->
+                val selected = currentRoute == dest.route || (currentRoute == AgriDestination.FertilizerCalculator.route && dest.route == AgriDestination.Calculator.route)
+                val label = stringResource(dest.labelRes)
+                val interactionSource = remember { MutableInteractionSource() }
+                val pressed by interactionSource.collectIsPressedAsState()
+                val scale by animateFloatAsState(
+                    targetValue = if (pressed) 0.92f else 1f,
+                    animationSpec = tween(durationMillis = if (pressed) 100 else 220, easing = UltraSmoothEasing),
+                    label = "QuickAccessPressScale"
+                )
+                val contentColor by animateColorAsState(
+                    targetValue = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    animationSpec = tween(durationMillis = 220),
+                    label = "QuickAccessContentColor"
+                )
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .clip(RoundedCornerShape(18.dp))
+                        .clickable(
+                            interactionSource = interactionSource,
+                            indication = null,
+                            onClick = { onSelectDestination(dest) }
+                        )
+                        .testTag(dest.testTag)
+                        .graphicsLayer { scaleX = scale; scaleY = scale },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (selected) MaterialTheme.colorScheme.primaryContainer
+                                else Color.Transparent
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
+                            contentDescription = label,
+                            tint = contentColor,
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
+                    Text(
+                        text = label,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                        color = contentColor
+                    )
+                }
+            }
+
+            val smartFarmSelected = currentRoute == "smart_farm"
+            val smartFarmInteraction = remember { MutableInteractionSource() }
+            val smartFarmPressed by smartFarmInteraction.collectIsPressedAsState()
+            val smartFarmScale by animateFloatAsState(
+                targetValue = if (smartFarmPressed) 0.92f else 1f,
+                animationSpec = tween(durationMillis = if (smartFarmPressed) 100 else 220, easing = UltraSmoothEasing),
+                label = "SmartFarmPressScale"
+            )
+            val smartFarmColor by animateColorAsState(
+                targetValue = if (smartFarmSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                animationSpec = tween(durationMillis = 220),
+                label = "SmartFarmContentColor"
+            )
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .clip(RoundedCornerShape(18.dp))
+                    .clickable(
+                        interactionSource = smartFarmInteraction,
+                        indication = null,
+                        onClick = onSelectSmartFarm
+                    )
+                    .testTag("nav_smart_farm")
+                    .graphicsLayer { scaleX = smartFarmScale; scaleY = smartFarmScale },
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(
+                            if (smartFarmSelected) MaterialTheme.colorScheme.primaryContainer
+                            else Color.Transparent
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Eco,
+                        contentDescription = agroText("المزرعة"),
+                        tint = smartFarmColor,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+                Text(
+                    text = agroText("المزرعة"),
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                    fontWeight = if (smartFarmSelected) FontWeight.SemiBold else FontWeight.Medium,
+                    color = smartFarmColor
+                )
             }
         }
     }
 }
 
 @Composable
-private fun LiquidGlassNavigationBar(
-    destinations: List<AgriDestination>,
-    currentRoute: String,
-    useDarkTheme: Boolean,
-    onSelectDestination: (AgriDestination) -> Unit
+private fun ColorOsIconButton(
+    onClick: () -> Unit,
+    imageVector: ImageVector,
+    contentDescription: String,
+    modifier: Modifier = Modifier
 ) {
-    val barShape = RoundedCornerShape(28.dp)
-    val selectedIndex = destinations.indexOfFirst { it.route == currentRoute }.coerceAtLeast(0)
-
-    val surfaceFill = if (useDarkTheme) {
-        MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.88f)
-    } else {
-        MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.90f)
-    }
-
-    val borderBrush = if (useDarkTheme) {
-        Brush.verticalGradient(
-            colors = listOf(
-                Color.White.copy(alpha = 0.16f),
-                Color.White.copy(alpha = 0.05f)
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.94f else 1f,
+        animationSpec = tween(
+            durationMillis = if (pressed) 100 else 220,
+            easing = UltraSmoothEasing
+        ),
+        label = "ColorOSIconButtonPress"
+    )
+    IconButton(
+        onClick = onClick,
+        modifier = modifier
+            .size(46.dp)
+            .shadow(
+                elevation = 4.dp,
+                shape = RoundedCornerShape(16.dp),
+                ambientColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
+                spotColor = Color.Black.copy(alpha = 0.12f)
             )
-        )
-    } else {
-        Brush.verticalGradient(
-            colors = listOf(
-                Color.White.copy(alpha = 0.95f),
-                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
-            )
-        )
-    }
-
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .navigationBarsPadding()
-            .padding(horizontal = 14.dp, vertical = 10.dp)
-    ) {
-        BoxWithConstraints(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(64.dp)
-                .shadow(
-                    elevation = 10.dp,
-                    shape = barShape,
-                    ambientColor = Color.Black.copy(alpha = if (useDarkTheme) 0.35f else 0.08f),
-                    spotColor = Color.Black.copy(alpha = if (useDarkTheme) 0.45f else 0.12f)
+            .clip(RoundedCornerShape(16.dp))
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(
+                        Color.White.copy(alpha = 0.16f),
+                        MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.58f),
+                        MaterialTheme.colorScheme.surface.copy(alpha = 0.34f)
+                    )
                 )
-                .clip(barShape)
-                .background(surfaceFill)
-                .border(width = 1.dp, brush = borderBrush, shape = barShape)
-                .padding(5.dp)
-        ) {
-            val itemWidth = maxWidth / destinations.size
-
-            val indicatorOffset by animateDpAsState(
-                targetValue = itemWidth * selectedIndex,
-                animationSpec = spring(
-                    dampingRatio = 0.84f,
-                    stiffness = Spring.StiffnessMediumLow
+            )
+            .border(
+                width = 0.9.dp,
+                brush = Brush.verticalGradient(
+                    colors = listOf(
+                        Color.White.copy(alpha = 0.38f),
+                        MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+                    )
                 ),
-                label = "SlidingPillOffset"
+                shape = RoundedCornerShape(16.dp)
             )
-
-            Box(
-                modifier = Modifier
-                    .offset(x = indicatorOffset)
-                    .width(itemWidth)
-                    .fillMaxHeight()
-                    .clip(RoundedCornerShape(22.dp))
-                    .background(
-                        MaterialTheme.colorScheme.primaryContainer.copy(
-                            alpha = if (useDarkTheme) 0.92f else 0.88f
-                        )
-                    )
-            )
-
-            Row(
-                modifier = Modifier.fillMaxSize(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                destinations.forEach { dest ->
-                    val selected = currentRoute == dest.route
-                    val label = stringResource(dest.labelRes)
-
-                    val scale by animateFloatAsState(
-                        targetValue = if (selected) 1.04f else 0.96f,
-                        animationSpec = spring(
-                            dampingRatio = Spring.DampingRatioNoBouncy,
-                            stiffness = Spring.StiffnessMediumLow
-                        ),
-                        label = "NavIconScale"
-                    )
-
-                    val contentColor by animateColorAsState(
-                        targetValue = if (selected) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                        animationSpec = tween(durationMillis = 220, easing = UltraSmoothEasing),
-                        label = "NavContentColor"
-                    )
-
-                    val interactionSource = remember { MutableInteractionSource() }
-
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .graphicsLayer {
-                                scaleX = scale
-                                scaleY = scale
-                            }
-                            .clip(RoundedCornerShape(22.dp))
-                            .clickable(
-                                interactionSource = interactionSource,
-                                indication = null,
-                                onClick = { onSelectDestination(dest) }
-                            )
-                            .testTag(dest.testTag),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
-                    ) {
-                        Icon(
-                            imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
-                            contentDescription = label,
-                            tint = contentColor,
-                            modifier = Modifier.size(21.dp)
-                        )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = label,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                            color = contentColor
-                        )
-                    }
-                }
-            }
-        }
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            },
+        interactionSource = interactionSource
+    ) {
+        Icon(
+            imageVector = imageVector,
+            contentDescription = contentDescription,
+            tint = MaterialTheme.colorScheme.primary
+        )
     }
 }

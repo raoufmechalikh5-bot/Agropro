@@ -1,5 +1,6 @@
 package com.example.data.local
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
@@ -99,5 +100,27 @@ data class FertilizerCalculationEntity(
     val potassiumSulfate50Kg: Double,
     val totalCommercialKg: Double,
     val plotLabel: String = "",
+    val savedAt: Long = System.currentTimeMillis()
+)
+
+
+@Entity(tableName = "smart_farms")
+data class FarmEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    @ColumnInfo(defaultValue = "''") val cropName: String = "",
+    val boundaryJson: String,
+    val boundarySource: String,
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis()
+)
+
+
+@Entity(tableName = "farm_ndvi_history", primaryKeys = ["farmId", "sceneDate"])
+data class FarmNdviPointEntity(
+    val farmId: Long,
+    val sceneDate: String,
+    val ndviMean: Double,
+    val farmCloudPercent: Double?,
     val savedAt: Long = System.currentTimeMillis()
 )

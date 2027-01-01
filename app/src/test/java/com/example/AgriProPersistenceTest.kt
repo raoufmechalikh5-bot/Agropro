@@ -7,6 +7,8 @@ import com.example.data.local.AgriProDatabase
 import com.example.data.local.CustomAgrochemicalEntity
 import com.example.data.local.ExperimentEntity
 import com.example.data.local.FertilizerCalculationEntity
+import com.example.data.local.FarmEntity
+import com.example.data.local.ExperimentRepository
 import com.example.data.local.MeasurementEntity
 import com.example.data.local.PesticideNoteEntity
 import kotlinx.coroutines.flow.first
@@ -21,7 +23,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
+@Config(sdk = [35])
 class AgriProPersistenceTest {
 
     private lateinit var db: AgriProDatabase
@@ -108,6 +110,46 @@ class AgriProPersistenceTest {
     }
 
     @Test
+    fun smartFarmsSupportMultipleParcelsAndUpdateDeleteIndependently() = runTest {
+        val dao = db.smartFarmDao()
+        val firstId = dao.insertFarm(
+            FarmEntity(
+                name = "الحقل الشمالي",
+                cropName = "القمح",
+                boundaryJson = "[[35.1,0.1],[35.2,0.1],[35.2,0.2]]",
+                boundarySource = "رسم على الخريطة",
+                createdAt = 1700000000000L,
+                updatedAt = 1700000000000L
+            )
+        )
+        val secondId = dao.insertFarm(
+            FarmEntity(
+                name = "بستان الزيتون",
+                cropName = "الزيتون",
+                boundaryJson = "[[35.3,0.3],[35.4,0.3],[35.4,0.4]]",
+                boundarySource = "استيراد KML / GeoJSON",
+                createdAt = 1700000100000L,
+                updatedAt = 1700000100000L
+            )
+        )
+
+        var farms = dao.getAllFarms().first()
+        assertEquals(2, farms.size)
+        assertEquals(secondId, farms.first().id)
+
+        val first = farms.first { it.id == firstId }
+        dao.updateFarm(first.copy(name = "الحقل الشمالي المعدل", updatedAt = 1700000200000L))
+        farms = dao.getAllFarms().first()
+        assertEquals("الحقل الشمالي المعدل", farms.first { it.id == firstId }.name)
+        assertEquals("الزيتون", farms.first { it.id == secondId }.cropName)
+
+        dao.deleteFarm(firstId)
+        farms = dao.getAllFarms().first()
+        assertEquals(1, farms.size)
+        assertEquals(secondId, farms.single().id)
+    }
+
+    @Test
     fun fertilizerCalculationsPersistAndDeleteOffline() = runTest {
         val dao = db.fertilizerCalculationDao()
         val id1 = dao.insertCalculation(
@@ -167,4 +209,36 @@ class AgriProPersistenceTest {
         assertEquals(1, afterDelete.size)
         assertEquals(id2, afterDelete.single().id)
     }
+    @Test
+    fun treatmentPlanCreationPersistsExperimentAndAllMeasurementsTogether() = runTest {
+        val repository = ExperimentRepository(
+            database = db,
+            experimentDao = db.experimentDao(),
+            measurementDao = db.measurementDao(),
+            diagnosisHistoryDao = db.diagnosisHistoryDao(),
+            pesticideNoteDao = db.pesticideNoteDao(),
+            customAgrochemicalDao = db.customAgrochemicalDao(),
+            prefsRepo = null
+        )
+
+        val experimentId = repository.createTreatmentPlanFromDiagnosis(
+            cropNameAr = "الطماطم",
+            diseaseNameAr = "اللفحة",
+            scientificName = "Phytophthora infestans",
+            activeIngredient = "مادة اختبارية",
+            phiDaysText = "14 يوم",
+            recommendations = listOf("متابعة الأعراض")
+        )
+
+        val experiment = db.experimentDao().getExperimentById(experimentId).first()
+        val measurements = db.measurementDao()
+            .getMeasurementsForExperiment(experimentId).first()
+
+        assertNotNull(experiment)
+        assertEquals("خطة علاج: اللفحة", experiment?.title)
+        assertEquals(2, measurements.size)
+        assertEquals(1, measurements.first().dayNumber)
+        assertEquals(14, measurements.last().dayNumber)
+    }
+
 }

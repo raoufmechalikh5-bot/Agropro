@@ -1,5 +1,7 @@
 package com.example.ui.plantdoctor
 
+import com.example.ui.agroText
+import com.example.ui.components.ExpandableSuggestions
 import android.Manifest
 import android.content.Context
 import android.content.Intent
@@ -10,6 +12,11 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -18,16 +25,13 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -48,6 +52,7 @@ import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Eco
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Flip
+import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LocalHospital
@@ -57,16 +62,17 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Science
+import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -90,6 +96,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
@@ -117,6 +124,7 @@ import com.example.data.catalog.DiseaseFlashcard
 import com.example.data.catalog.FlashcardCatalog
 import com.example.data.local.DiagnosisHistoryEntity
 import com.example.ui.theme.AgriTheme
+import com.example.ui.theme.agriAmbientBackground
 import com.example.util.PhotoStorageHelper
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -130,6 +138,7 @@ fun PlantDoctorScreen(
     viewModel: PlantDoctorViewModel,
     onOpenInNpkCalculator: (cropNameAr: String, diseaseNameAr: String) -> Unit = { _, _ -> },
     onNavigateToNotebook: () -> Unit = {},
+    onOpenLiveAssistant: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -147,6 +156,7 @@ fun PlantDoctorScreen(
     var hasRequestedCameraPermission by rememberSaveable { mutableStateOf(false) }
     var showCameraRationaleDialog by remember { mutableStateOf(false) }
     var showCameraSettingsDialog by remember { mutableStateOf(false) }
+    var showDiagnosisHistory by rememberSaveable { mutableStateOf(false) }
 
     val takePictureLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.TakePicture()
@@ -263,60 +273,119 @@ fun PlantDoctorScreen(
         )
     }
 
-    val bottomClearance = AgriTheme.bottomBarClearance
-
+    MaterialTheme(colorScheme = MaterialTheme.colorScheme) {
     Box(
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier.fillMaxSize().background(
+            MaterialTheme.colorScheme.background
+        ),
         contentAlignment = Alignment.TopCenter
     ) {
+        Image(
+            painter = painterResource(id = R.drawable.img_agri_hero),
+            contentDescription = null,
+            modifier = Modifier.fillMaxSize().blur(8.dp),
+            contentScale = ContentScale.Crop
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background.copy(alpha = if (MaterialTheme.colorScheme.background.red < 0.3f) 0.76f else 0.40f))
+        )
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .widthIn(max = 760.dp)
-                .navigationBarsPadding(),
-            contentPadding = PaddingValues(start = 16.dp, top = 12.dp, end = 16.dp, bottom = bottomClearance),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+                .widthIn(max = 760.dp),
+            contentPadding = PaddingValues(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 132.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            item {
-                AgriHeroBanner()
-            }
-            item {
-                AgriWeatherCard()
-            }
-
-            item {
-                SingleChoiceSegmentedButtonRow(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("plant_doctor_mode_toggle")
+            item { AgriWeatherCard(modifier = Modifier.fillMaxWidth()) }
+item {
+                val diagnosisSelected = !isFlashcardMode
+                val diagnosisWeight by animateFloatAsState(
+                    targetValue = if (diagnosisSelected) 1.65f else 0.85f,
+                    animationSpec = spring(dampingRatio = 0.82f, stiffness = 420f),
+                    label = "diagnosis_tab_width"
+                )
+                val flashcardWeight by animateFloatAsState(
+                    targetValue = if (isFlashcardMode) 1.65f else 0.85f,
+                    animationSpec = spring(dampingRatio = 0.82f, stiffness = 420f),
+                    label = "flashcard_tab_width"
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth().testTag("plant_doctor_mode_toggle"),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    SegmentedButton(
-                        selected = !isFlashcardMode,
-                        onClick = { viewModel.setFlashcardMode(false) },
-                        shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
-                        icon = {
-                            Icon(
-                                imageVector = Icons.Default.Biotech,
-                                contentDescription = null
-                            )
-                        },
-                        modifier = Modifier.testTag("tab_ai_diagnosis")
+                    Surface(
+                        modifier = Modifier.weight(diagnosisWeight).height(70.dp).clip(RoundedCornerShape(22.dp))
+                            .clickable { viewModel.setFlashcardMode(false) }
+                            .testTag("tab_ai_diagnosis"),
+                        color = if (diagnosisSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerLow,
+                        shape = RoundedCornerShape(22.dp),
+                        border = BorderStroke(1.dp, if (diagnosisSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant)
                     ) {
-                        Text("التشخيص الذكي", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Row(
+                            modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            Icon(
+                                Icons.Default.Biotech,
+                                contentDescription = null,
+                                tint = if (diagnosisSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(25.dp)
+                            )
+                            AnimatedVisibility(
+                                visible = diagnosisSelected,
+                                enter = fadeIn(spring()) + expandHorizontally(spring()),
+                                exit = fadeOut(spring()) + shrinkHorizontally(spring())
+                            ) {
+                                Text(
+                                    text = agroText("التشخيص الذكي"),
+                                    modifier = Modifier.padding(start = 8.dp),
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onPrimary,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
                     }
-                    SegmentedButton(
-                        selected = isFlashcardMode,
-                        onClick = { viewModel.setFlashcardMode(true) },
-                        shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
-                        icon = {
-                            Icon(
-                                imageVector = Icons.Default.School,
-                                contentDescription = null
-                            )
-                        },
-                        modifier = Modifier.testTag("tab_student_flashcards")
+                    Surface(
+                        modifier = Modifier.weight(flashcardWeight).height(70.dp).clip(RoundedCornerShape(22.dp))
+                            .clickable { viewModel.setFlashcardMode(true) }
+                            .testTag("tab_student_flashcards"),
+                        color = if (isFlashcardMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerLow,
+                        shape = RoundedCornerShape(22.dp),
+                        border = BorderStroke(1.dp, if (isFlashcardMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant)
                     ) {
-                        Text("بطاقات المراجعة", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Row(
+                            modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            Icon(
+                                Icons.Default.School,
+                                contentDescription = null,
+                                tint = if (isFlashcardMode) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(25.dp)
+                            )
+                            AnimatedVisibility(
+                                visible = isFlashcardMode,
+                                enter = fadeIn(spring()) + expandHorizontally(spring()),
+                                exit = fadeOut(spring()) + shrinkHorizontally(spring())
+                            ) {
+                                Text(
+                                    text = agroText("بطاقات المراجعة"),
+                                    modifier = Modifier.padding(start = 8.dp),
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onPrimary,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -356,13 +425,12 @@ fun PlantDoctorScreen(
                                 }
                             }
                         },
-                        onSelectSample = { resId, label ->
-                            viewModel.loadSampleImage(context, resId, label)
-                        },
-                        onAnalyzeClick = { viewModel.analyzePlantImage(context) }
+                        onAnalyzeClick = { viewModel.analyzePlantImage(context) },
+                        onOpenLiveAssistant = onOpenLiveAssistant,
+                        recentDiagnosisCount = recentDiagnoses.size,
+                        onToggleDiagnosisHistory = { showDiagnosisHistory = !showDiagnosisHistory }
                     )
                 }
-
                 item {
                     AnimatedContent(
                         targetState = diagnosisState,
@@ -370,28 +438,12 @@ fun PlantDoctorScreen(
                     ) { state ->
                         when (state) {
                             PlantDoctorUiState.Idle -> {
-                                Surface(
-                                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                                    shape = MaterialTheme.shapes.medium,
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(16.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.LocalHospital,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.primary
-                                        )
-                                        Text(
-                                            text = "أرفق من 1 إلى 3 صور للعينة النباتية (ورقة قريبة، ساق، أو مظهر عام) ثم اضغط «تحليل وتشخيص الحالة» للحصول على تقرير دقيق.",
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                }
+                                Text(
+                                    text = agroText("أضف صورة واضحة للنبات للحصول على تشخيص وتوصيات"),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp)
+                                )
                             }
 
                             PlantDoctorUiState.Loading -> {
@@ -412,12 +464,12 @@ fun PlantDoctorScreen(
                                             color = MaterialTheme.colorScheme.primary
                                         )
                                         Text(
-                                            text = "جاري فحص الصور وتحديد المسبب المرضي...",
+                                            text = agroText("جاري فحص الصور وتحديد المسبب المرضي..."),
                                             style = MaterialTheme.typography.titleMedium,
                                             color = MaterialTheme.colorScheme.onSurface
                                         )
                                         Text(
-                                            text = "يتم تحليل الأعراض عبر الذكاء الاصطناعي وتقدير نسبة الثقة والمادة الفعالة.",
+                                            text = agroText("يتم تحليل الأعراض عبر الذكاء الاصطناعي وتقدير نسبة الثقة والمادة الفعالة."),
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
@@ -447,7 +499,7 @@ fun PlantDoctorScreen(
                                                 tint = semantic.danger
                                             )
                                             Text(
-                                                text = "تعذر إتمام التشخيص",
+                                                text = agroText("تعذر إتمام التشخيص"),
                                                 style = MaterialTheme.typography.titleMedium,
                                                 color = semantic.danger
                                             )
@@ -465,7 +517,7 @@ fun PlantDoctorScreen(
                                         ) {
                                             Icon(Icons.Default.Refresh, contentDescription = null)
                                             Spacer(Modifier.width(8.dp))
-                                            Text("إعادة المحاولة")
+                                            Text(agroText("إعادة المحاولة"))
                                         }
                                     }
                                 }
@@ -491,28 +543,16 @@ fun PlantDoctorScreen(
 
                 if (recentDiagnoses.isNotEmpty()) {
                     item {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.padding(top = 4.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.History,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                            Text(
-                                text = "سجل التشخيصات المحفوظة (متاح دون إنترنت)",
-                                style = MaterialTheme.typography.titleMedium
-                            )
+                        AnimatedVisibility(visible = showDiagnosisHistory) {
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                recentDiagnoses.forEach { record ->
+                                    DiagnosisHistoryRow(
+                                        record = record,
+                                        onDelete = { viewModel.deleteDiagnosisRecord(record.id) }
+                                    )
+                                }
+                            }
                         }
-                    }
-
-                    items(recentDiagnoses, key = { it.id }) { record ->
-                        DiagnosisHistoryRow(
-                            record = record,
-                            onDelete = { viewModel.deleteDiagnosisRecord(record.id) }
-                        )
                     }
                 }
             } else {
@@ -551,6 +591,29 @@ fun PlantDoctorScreen(
                 }
             }
         }
+    }
+    }
+}
+
+@Composable
+private fun DashboardWelcomeHeader() {
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp),
+        horizontalAlignment = Alignment.End,
+        verticalArrangement = Arrangement.spacedBy(1.dp)
+    ) {
+        Text(
+            agroText("افحص نباتك"),
+            style = MaterialTheme.typography.headlineMedium,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        Text(
+            agroText("بالذكاء الاصطناعي"),
+            style = MaterialTheme.typography.headlineMedium,
+            fontWeight = FontWeight.Bold,
+            color = Color(0xFFC8F34A)
+        )
     }
 }
 
@@ -594,51 +657,70 @@ private fun AgriHeroBanner() {
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 132.dp)
-            .clip(MaterialTheme.shapes.large)
+            .height(116.dp)
+            .clip(RoundedCornerShape(26.dp))
     ) {
         Image(
             painter = painterResource(id = R.drawable.img_agri_hero),
-            contentDescription = "منظر زراعي متوسطي لحقول الزيتون والطماطم والقمح",
+            contentDescription = agroText("منظر زراعي متوسطي لحقول الزيتون والطماطم والقمح"),
             contentScale = ContentScale.Crop,
-            modifier = Modifier.matchParentSize()
+            modifier = Modifier.fillMaxSize()
         )
-        val heroBottomColor = AgriTheme.semantic.heroScrimBottom
         Box(
             modifier = Modifier
-                .matchParentSize()
+                .fillMaxSize()
                 .background(
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            Color.Black.copy(alpha = 0.12f),
-                            heroBottomColor.copy(alpha = 0.86f)
+                    Brush.horizontalGradient(
+                        listOf(
+                            Color(0xF20B2413),
+                            Color(0xCC0B3D20),
+                            Color(0x6616A34A)
                         )
                     )
                 )
         )
-        Column(
+        Row(
             modifier = Modifier
-                .align(Alignment.BottomStart)
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+                .fillMaxSize()
+                .padding(horizontal = 17.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(13.dp)
         ) {
             Surface(
-                color = Color.White.copy(alpha = 0.18f),
-                shape = RoundedCornerShape(50)
+                color = Color(0xFF9BCB78).copy(alpha = 0.18f),
+                shape = RoundedCornerShape(17.dp),
+                border = BorderStroke(1.dp, Color(0xFF9BCB78).copy(alpha = 0.52f))
             ) {
-                Text(
-                    text = "تشخيص ذكي بالصور",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = Color.White,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                Icon(
+                    imageVector = Icons.Default.Eco,
+                    contentDescription = null,
+                    tint = Color(0xFF9BCB78),
+                    modifier = Modifier.padding(12.dp).size(27.dp)
                 )
             }
-            Text(
-                text = "افحص محصولك وحدّد العلاج بدقة",
-                style = MaterialTheme.typography.titleLarge,
-                color = Color.White,
-                maxLines = 2
-            )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(
+                    text = "AGROPRO",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = Color(0xFF9BCB78)
+                )
+                Text(
+                    text = agroText("اعتنِ بمحصولك بذكاء أكبر"),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White,
+                    maxLines = 2
+                )
+                Text(
+                    text = agroText("مساعدك الزراعي الذكي"),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color.White.copy(alpha = 0.88f)
+                )
+            }
         }
     }
 }
@@ -657,200 +739,195 @@ private fun PlantCaptureCard(
     onRemoveImage: (Long) -> Unit,
     onPickFromGallery: () -> Unit,
     onCaptureCamera: () -> Unit,
-    onSelectSample: (Int, String) -> Unit,
-    onAnalyzeClick: () -> Unit
+    onAnalyzeClick: () -> Unit,
+    onOpenLiveAssistant: () -> Unit,
+    recentDiagnosisCount: Int,
+    onToggleDiagnosisHistory: () -> Unit
 ) {
-    Card(
-        shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
-        ),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
-        modifier = Modifier.fillMaxWidth()
+    ElevatedCard(
+        shape = RoundedCornerShape(28.dp),
+        colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 5.dp),
+        modifier = Modifier.fillMaxWidth().testTag("plant_capture_card")
     ) {
         Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                Icon(
+                    Icons.Default.AutoAwesome,
+                    contentDescription = null,
+                    tint = Color(0xFFC8F34A),
+                    modifier = Modifier.size(27.dp)
+                )
                 Text(
-                    text = "إرفاق عينات نباتية للفحص",
-                    style = MaterialTheme.typography.titleMedium
+                    text = agroText("مساعد AgroPro الذكي"),
+                    modifier = Modifier.weight(1f),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
                 )
                 Surface(
-                    color = MaterialTheme.colorScheme.secondaryContainer,
-                    shape = RoundedCornerShape(50)
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.secondaryContainer
                 ) {
                     Text(
-                        text = "${selectedImages.size} / 3 صور",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
+                        agroText("متصل"),
                         color = MaterialTheme.colorScheme.onSecondaryContainer,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        style = MaterialTheme.typography.labelSmall,
+                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp)
                     )
                 }
             }
 
-            if (selectedImages.isNotEmpty()) {
-                LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    items(selectedImages, key = { it.id }) { item ->
-                        Box(
-                            modifier = Modifier
-                                .width(180.dp)
-                                .height(160.dp)
-                                .clip(MaterialTheme.shapes.medium)
-                                .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                        ) {
-                            Image(
-                                bitmap = item.bitmap.asImageBitmap(),
-                                contentDescription = item.label,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize()
-                            )
-                            Surface(
-                                color = Color.Black.copy(alpha = 0.65f),
-                                shape = CircleShape,
-                                modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .padding(6.dp)
-                                    .size(30.dp)
-                                    .clickable { onRemoveImage(item.id) }
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = Icons.Default.Close,
-                                        contentDescription = "إزالة الصورة",
-                                        tint = Color.White,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                }
-                            }
-                            Surface(
-                                color = Color.Black.copy(alpha = 0.68f),
-                                shape = RoundedCornerShape(50),
-                                modifier = Modifier
-                                    .align(Alignment.BottomStart)
-                                    .padding(8.dp)
-                            ) {
-                                Text(
-                                    text = item.label,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = Color.White,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                                )
-                            }
-                        }
-                    }
+            Text(
+                text = agroText("اسأل عن نباتاتك، الأمراض، الري أو التسميد."),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.fillMaxWidth()
+            )
 
-                    if (selectedImages.size < 3) {
-                        item {
-                            Surface(
-                                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                                shape = MaterialTheme.shapes.medium,
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                                modifier = Modifier
-                                    .width(120.dp)
-                                    .height(160.dp)
-                                    .clickable(onClick = onCaptureCamera)
-                            ) {
-                                Column(
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.Center,
-                                    modifier = Modifier.padding(8.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.AddPhotoAlternate,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(32.dp)
-                                    )
-                                    Spacer(Modifier.height(6.dp))
-                                    Text(
-                                        text = "إضافة زاوية أخرى",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.primary
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            } else {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(175.dp)
-                        .clip(MaterialTheme.shapes.medium)
-                        .background(MaterialTheme.colorScheme.surfaceContainerLow),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.padding(16.dp)
-                    ) {
-                        Surface(
-                            color = MaterialTheme.colorScheme.primaryContainer,
-                            shape = CircleShape,
-                            modifier = Modifier.size(56.dp)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Default.Eco,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(28.dp)
-                                )
-                            }
-                        }
-                        Text(
-                            text = "لم يتم اختيار صور بعد",
-                            style = MaterialTheme.typography.titleSmall
-                        )
-                        Text(
-                            text = "التقط حتى 3 صور (ورقة قريبة + ساق + النبات كاملاً) لتشخيص فائق الدقة",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            }
-
-            Row(
+            Surface(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                shape = RoundedCornerShape(22.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
             ) {
-                OutlinedButton(
-                    onClick = onCaptureCamera,
-                    enabled = selectedImages.size < 3,
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(48.dp)
-                        .testTag("camera_capture_button")
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Icon(Icons.Default.CameraAlt, contentDescription = null)
-                    Spacer(Modifier.width(6.dp))
-                    Text("الكاميرا", maxLines = 1)
-                }
+                    OutlinedTextField(
+                        value = farmerNotes,
+                        onValueChange = onNotesChange,
+                        placeholder = {
+                            Text(
+                                agroText("اكتب سؤالك أو ملاحظتك عن النبات هنا..."),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("diagnosis_notes_input"),
+                        minLines = 2,
+                        maxLines = 4,
+                        shape = RoundedCornerShape(14.dp),
+                        colors = androidx.compose.material3.TextFieldDefaults.colors(
+                            focusedContainerColor = Color.Transparent,
+                            unfocusedContainerColor = Color.Transparent,
+                            disabledContainerColor = Color.Transparent,
+                            focusedIndicatorColor = Color.Transparent,
+                            unfocusedIndicatorColor = Color.Transparent,
+                            cursorColor = MaterialTheme.colorScheme.primary
+                        )
+                    )
 
-                OutlinedButton(
-                    onClick = onPickFromGallery,
-                    enabled = selectedImages.size < 3,
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(48.dp)
-                        .testTag("gallery_pick_button")
-                ) {
-                    Icon(Icons.Default.PhotoLibrary, contentDescription = null)
-                    Spacer(Modifier.width(6.dp))
-                    Text("المعرض", maxLines = 1)
+                    if (selectedImages.isNotEmpty()) {
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(selectedImages, key = { it.id }) { item ->
+                                Box(
+                                    modifier = Modifier
+                                        .size(width = 76.dp, height = 76.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                ) {
+                                    Image(
+                                        bitmap = item.bitmap.asImageBitmap(),
+                                        contentDescription = item.label,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                    Surface(
+                                        color = Color.Black.copy(alpha = 0.72f),
+                                        shape = CircleShape,
+                                        modifier = Modifier.align(Alignment.TopEnd).padding(3.dp)
+                                            .size(23.dp).clickable { onRemoveImage(item.id) }
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(Icons.Default.Close, null, tint = Color.White,
+                                                modifier = Modifier.size(14.dp))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Button(
+                            onClick = onAnalyzeClick,
+                            enabled = !isLoading && selectedImages.isNotEmpty(),
+                            modifier = Modifier.size(46.dp).testTag("analyze_plant_button"),
+                            shape = CircleShape,
+                            contentPadding = PaddingValues(0.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Color(0xFFC8F34A),
+                                contentColor = Color(0xFF172313)
+                            )
+                        ) {
+                            if (isLoading) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(19.dp),
+                                    strokeWidth = 2.dp,
+                                    color = Color(0xFF172313)
+                                )
+                            } else {
+                                Icon(
+                                    Icons.Default.Send,
+                                    contentDescription = agroText("إرسال"),
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
+                        }
+
+                        Surface(
+                            onClick = onOpenLiveAssistant,
+                            modifier = Modifier.height(42.dp).testTag("open_agro_live_button"),
+                            shape = CircleShape,
+                            color = Color(0xFF185A3A)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 16.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(7.dp)
+                            ) {
+                                Text("Live", color = Color.White, fontWeight = FontWeight.SemiBold)
+                                Icon(Icons.Default.GraphicEq, null, tint = Color(0xFFBDECCB),
+                                    modifier = Modifier.size(17.dp))
+                            }
+                        }
+
+                        Spacer(Modifier.weight(1f))
+
+                        Row(horizontalArrangement = Arrangement.spacedBy(0.dp)) {
+                            IconButton(
+                                onClick = onCaptureCamera,
+                                enabled = !isLoading && selectedImages.size < 3,
+                                modifier = Modifier.size(40.dp).testTag("camera_capture_button")
+                            ) {
+                                Icon(Icons.Default.CameraAlt, contentDescription = agroText("التقط صورة"),
+                                    tint = Color(0xFFB9CDBD), modifier = Modifier.size(22.dp))
+                            }
+                            IconButton(
+                                onClick = onPickFromGallery,
+                                enabled = !isLoading && selectedImages.size < 3,
+                                modifier = Modifier.size(40.dp).testTag("gallery_pick_button")
+                            ) {
+                                Icon(Icons.Default.PhotoLibrary, contentDescription = agroText("اختيار من المعرض"),
+                                    tint = Color(0xFFB9CDBD), modifier = Modifier.size(22.dp))
+                            }
+                        }
+                    }
                 }
             }
 
@@ -863,138 +940,63 @@ private fun PlantCaptureCard(
                 Surface(
                     color = if (showRationale) semantic.warningContainer else semantic.dangerContainer,
                     shape = MaterialTheme.shapes.medium,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("camera_permission_banner")
+                    modifier = Modifier.fillMaxWidth().testTag("camera_permission_banner")
                 ) {
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.CameraAlt,
-                            contentDescription = null,
-                            tint = if (showRationale) semantic.warning else semantic.danger
-                        )
+                        Icon(Icons.Default.CameraAlt, contentDescription = null,
+                            tint = if (showRationale) semantic.warning else semantic.danger)
                         Text(
-                            text = if (showRationale) {
-                                stringResource(R.string.camera_permission_rationale_body)
-                            } else {
-                                stringResource(R.string.camera_permission_denied_body)
-                            },
+                            text = if (showRationale) stringResource(R.string.camera_permission_rationale_body)
+                            else stringResource(R.string.camera_permission_denied_body),
                             style = MaterialTheme.typography.bodySmall,
                             color = if (showRationale) semantic.onWarningContainer else semantic.onDangerContainer,
                             modifier = Modifier.weight(1f)
                         )
                         TextButton(
                             onClick = {
-                                if (showRationale) {
-                                    onRequestCameraPermission()
-                                } else {
-                                    onOpenAppSettings()
-                                }
+                                if (showRationale) onRequestCameraPermission() else onOpenAppSettings()
                             },
-                            modifier = Modifier
-                                .height(48.dp)
-                                .testTag(
-                                    if (showRationale) {
-                                        "camera_permission_rationale_button"
-                                    } else {
-                                        "camera_permission_settings_button"
-                                    }
-                                )
+                            modifier = Modifier.testTag(
+                                if (showRationale) "camera_permission_rationale_button"
+                                else "camera_permission_settings_button"
+                            )
                         ) {
                             Text(
-                                text = if (showRationale) {
-                                    stringResource(R.string.camera_permission_grant_action)
-                                } else {
-                                    stringResource(R.string.camera_permission_open_settings)
-                                },
-                                fontWeight = FontWeight.Bold,
-                                color = if (showRationale) semantic.warning else semantic.danger
+                                if (showRationale) stringResource(R.string.camera_permission_grant_action)
+                                else stringResource(R.string.camera_permission_open_settings),
+                                fontWeight = FontWeight.Bold
                             )
                         }
                     }
                 }
             }
 
-            Text(
-                text = "عيّنات ميدانية سريعة للتجربة:",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                item {
-                    AssistChip(
-                        onClick = { onSelectSample(R.drawable.img_crop_olive, "عينة أوراق زيتون") },
-                        label = { Text("ورقة زيتون") },
-                        leadingIcon = { Icon(Icons.Default.Eco, contentDescription = null) },
-                        modifier = Modifier.testTag("sample_olive_chip")
-                    )
-                }
-                item {
-                    AssistChip(
-                        onClick = { onSelectSample(R.drawable.img_crop_tomato, "عينة طماطم مصابة") },
-                        label = { Text("أوراق طماطم") },
-                        leadingIcon = { Icon(Icons.Default.Eco, contentDescription = null) },
-                        modifier = Modifier.testTag("sample_tomato_chip")
-                    )
-                }
-                item {
-                    AssistChip(
-                        onClick = { onSelectSample(R.drawable.img_crop_citrus, "عينة حمضيات") },
-                        label = { Text("غصن حمضيات") },
-                        leadingIcon = { Icon(Icons.Default.Eco, contentDescription = null) },
-                        modifier = Modifier.testTag("sample_citrus_chip")
-                    )
-                }
-            }
-
-            OutlinedTextField(
-                value = farmerNotes,
-                onValueChange = onNotesChange,
-                label = { Text("ملاحظات حقلية اختيارية (نوع المحصول، الرطوبة، العمر)") },
-                placeholder = { Text("مثال: طماطم محمية، رطوبة صباحية مرتفعة...") },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("diagnosis_notes_input"),
-                maxLines = 2
-            )
-
-            Button(
-                onClick = onAnalyzeClick,
-                enabled = !isLoading,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(50.dp)
-                    .testTag("analyze_plant_button"),
-                shape = MaterialTheme.shapes.medium
-            ) {
-                if (isLoading) {
-                    CircularProgressIndicator(
-                        modifier = Modifier
-                            .size(20.dp)
-                            .testTag("analyze_button_spinner"),
-                        strokeWidth = 2.5.dp,
-                        color = MaterialTheme.colorScheme.onPrimary
-                    )
-                    Spacer(Modifier.width(10.dp))
-                    Text("جاري التحليل...")
-                } else {
-                    Icon(Icons.Default.AutoAwesome, contentDescription = null)
-                    Spacer(Modifier.width(8.dp))
-                    Text("تحليل وتشخيص الحالة (${selectedImages.size})")
+            if (recentDiagnosisCount > 0) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    IconButton(
+                        onClick = onToggleDiagnosisHistory,
+                        modifier = Modifier.size(34.dp).testTag("toggle_diagnosis_history")
+                    ) {
+                        Icon(
+                            Icons.Default.History,
+                            contentDescription = agroText("سجل التشخيصات"),
+                            tint = Color(0xFFB9CDBD),
+                            modifier = Modifier.size(21.dp)
+                        )
+                    }
                 }
             }
         }
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun DiagnosisResultCard(
     result: PlantDiagnosisResult,
@@ -1002,6 +1004,7 @@ private fun DiagnosisResultCard(
     onOpenInNpk: () -> Unit,
     onAddToNotebook: () -> Unit
 ) {
+    var showDetails by remember(result.diseaseNameAr) { mutableStateOf(false) }
     val semantic = AgriTheme.semantic
     val severityColors = when (result.severity) {
         "حرجة", "مرتفعة" -> semantic.danger to semantic.dangerContainer
@@ -1020,7 +1023,8 @@ private fun DiagnosisResultCard(
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
         ),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("diagnosis_result_card")
@@ -1029,49 +1033,56 @@ private fun DiagnosisResultCard(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            FlowRow(
+            Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Surface(
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    shape = RoundedCornerShape(50),
-                    modifier = Modifier.testTag("diagnosed_crop_chip")
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    Surface(
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        shape = RoundedCornerShape(50),
+                        modifier = Modifier.testTag("diagnosed_crop_chip")
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.Eco,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(16.dp)
-                        )
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Eco,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = result.cropNameAr,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 2
+                            )
+                        }
+                    }
+                    Surface(
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        shape = RoundedCornerShape(50),
+                        modifier = Modifier.testTag("diagnosed_pathogen_chip")
+                    ) {
                         Text(
-                            text = result.cropNameAr,
+                            text = result.cause,
                             style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                         )
                     }
                 }
-                Surface(
-                    color = MaterialTheme.colorScheme.secondaryContainer,
-                    shape = RoundedCornerShape(50),
-                    modifier = Modifier.testTag("diagnosed_pathogen_chip")
-                ) {
-                    Text(
-                        text = result.cause,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                    )
-                }
+
+                // نسبة الثقة
                 Surface(
                     color = MaterialTheme.colorScheme.tertiaryContainer,
                     shape = RoundedCornerShape(50)
@@ -1088,7 +1099,7 @@ private fun DiagnosisResultCard(
                             modifier = Modifier.size(15.dp)
                         )
                         Text(
-                            text = "ثقة ${result.confidencePercent}%",
+                            text = agroText("ثقة ${result.confidencePercent}%"),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onTertiaryContainer
@@ -1115,7 +1126,7 @@ private fun DiagnosisResultCard(
                             tint = semantic.warning
                         )
                         Text(
-                            text = "لرفع دقة التشخيص: ${result.clarificationNeeded}",
+                            text = agroText("لرفع دقة التشخيص: ${result.clarificationNeeded}"),
                             style = MaterialTheme.typography.bodySmall,
                             color = semantic.onWarningContainer,
                             modifier = Modifier.weight(1f)
@@ -1138,6 +1149,25 @@ private fun DiagnosisResultCard(
                 )
             }
 
+            Button(
+                onClick = { showDetails = !showDetails },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(50.dp),
+                shape = RoundedCornerShape(16.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary
+                )
+            ) {
+                Text(
+                    text = if (showDetails) "إخفاء التوصيات والتفاصيل" else "حلّل واحصل على التوصيات",
+                    fontWeight = FontWeight.Bold
+                )
+            }
+
+            AnimatedVisibility(visible = showDetails) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             // Severity indicator
             Surface(
                 color = severityColors.second,
@@ -1153,7 +1183,7 @@ private fun DiagnosisResultCard(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(
-                            text = "درجة الخطورة الوبائية",
+                            text = agroText("درجة الخطورة الوبائية"),
                             style = MaterialTheme.typography.labelMedium,
                             color = severityColors.first
                         )
@@ -1202,38 +1232,10 @@ private fun DiagnosisResultCard(
                 )
             }
 
-            if (result.recommendations.isNotEmpty()) {
-                Text(
-                    text = "بروتوكول التدخل والوقاية:",
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.primary
-                )
-                result.recommendations.forEachIndexed { idx, rec ->
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.Top
-                    ) {
-                        Surface(
-                            color = MaterialTheme.colorScheme.primaryContainer,
-                            shape = CircleShape,
-                            modifier = Modifier.size(22.dp)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Text(
-                                    text = "${idx + 1}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer
-                                )
-                            }
-                        }
-                        Text(
-                            text = rec,
-                            style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                }
-            }
+            ExpandableSuggestions(
+                items = result.recommendations,
+                title = "بروتوكول التدخل والوقاية"
+            )
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
@@ -1246,7 +1248,7 @@ private fun DiagnosisResultCard(
                     onClick = onAddToNotebook,
                     modifier = Modifier
                         .weight(1f)
-                        .height(48.dp)
+                        .defaultMinSize(minHeight = 48.dp)
                         .testTag("add_treatment_to_notebook_button"),
                     shape = MaterialTheme.shapes.medium
                 ) {
@@ -1257,9 +1259,8 @@ private fun DiagnosisResultCard(
                     )
                     Spacer(Modifier.width(6.dp))
                     Text(
-                        text = "خطة علاج (PHI)",
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                        text = agroText("خطة علاج (PHI)"),
+                        maxLines = 2,
                         fontWeight = FontWeight.Bold
                     )
                 }
@@ -1269,7 +1270,7 @@ private fun DiagnosisResultCard(
                     colors = ButtonDefaults.filledTonalButtonColors(),
                     modifier = Modifier
                         .weight(1f)
-                        .height(48.dp)
+                        .defaultMinSize(minHeight = 48.dp)
                         .testTag("open_diagnosis_in_npk_button"),
                     shape = MaterialTheme.shapes.medium
                 ) {
@@ -1280,9 +1281,8 @@ private fun DiagnosisResultCard(
                     )
                     Spacer(Modifier.width(6.dp))
                     Text(
-                        text = "حاسبة NPK",
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                        text = agroText("حاسبة NPK"),
+                        maxLines = 2,
                         fontWeight = FontWeight.Bold
                     )
                 }
@@ -1304,9 +1304,11 @@ private fun DiagnosisResultCard(
                 )
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    text = "مشاركة تقرير التشخيص (واتساب / نص)",
+                    text = agroText("مشاركة تقرير التشخيص (واتساب / نص)"),
                     fontWeight = FontWeight.Bold
                 )
+            }
+                }
             }
         }
     }
@@ -1375,7 +1377,7 @@ private fun DiagnosisHistoryRow(
             if (!savedPath.isNullOrBlank() && java.io.File(savedPath).exists()) {
                 Image(
                     painter = coil.compose.rememberAsyncImagePainter(model = java.io.File(savedPath)),
-                    contentDescription = "صورة التشخيص المحفوظة: ${record.diseaseNameAr}",
+                    contentDescription = agroText("صورة التشخيص المحفوظة: ${record.diseaseNameAr}"),
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
                         .size(56.dp)
@@ -1394,7 +1396,7 @@ private fun DiagnosisHistoryRow(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text(
-                    text = "المادة الفعالة: ${record.activeIngredient} (تحريم: ${record.phiDays})",
+                    text = agroText("المادة الفعالة: ${record.activeIngredient} (تحريم: ${record.phiDays})"),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.primary
                 )
@@ -1405,7 +1407,7 @@ private fun DiagnosisHistoryRow(
             ) {
                 Icon(
                     imageVector = Icons.Default.DeleteOutline,
-                    contentDescription = "حذف التشخيص",
+                    contentDescription = agroText("حذف التشخيص"),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
@@ -1443,12 +1445,12 @@ private fun FlashcardProgressBanner(
                         tint = MaterialTheme.colorScheme.primary
                     )
                     Text(
-                        text = "وضع مراجعة طلبة العلوم الزراعية",
+                        text = agroText("وضع مراجعة طلبة العلوم الزراعية"),
                         style = MaterialTheme.typography.titleSmall
                     )
                 }
                 Text(
-                    text = "$masteredCount / $totalCount متقنة",
+                    text = agroText("$masteredCount / $totalCount متقنة"),
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.primary
                 )
@@ -1472,19 +1474,15 @@ private fun DiseaseFlashcardItem(
     onToggleFlip: () -> Unit,
     onToggleMastered: () -> Unit
 ) {
-    Card(
+    ElevatedCard(
         shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(
+        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 3.dp),
+        colors = CardDefaults.elevatedCardColors(
             containerColor = if (isMastered) {
                 MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
             } else {
                 MaterialTheme.colorScheme.surfaceContainerLowest
             }
-        ),
-        border = BorderStroke(
-            width = 1.dp,
-            color = if (isMastered) AgriTheme.semantic.safe.copy(alpha = 0.45f)
-            else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
         ),
         modifier = Modifier
             .fillMaxWidth()
@@ -1545,7 +1543,7 @@ private fun DiseaseFlashcardItem(
             if (card.drawableRes != null) {
                 Image(
                     painter = painterResource(id = card.drawableRes),
-                    contentDescription = "رسم علمي تشخيصي لمحصول ${card.cropAr}",
+                    contentDescription = agroText("رسم علمي تشخيصي لمحصول ${card.cropAr}"),
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1582,11 +1580,11 @@ private fun DiseaseFlashcardItem(
                         }
                         Column {
                             Text(
-                                text = "بطاقة تصنيف مخبرية - ${card.cropAr}",
+                                text = agroText("بطاقة تصنيف مخبرية - ${card.cropAr}"),
                                 style = MaterialTheme.typography.titleSmall
                             )
                             Text(
-                                text = "الخطورة الشائعة: ${card.severityTypical}",
+                                text = agroText("الخطورة الشائعة: ${card.severityTypical}"),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -1596,7 +1594,7 @@ private fun DiseaseFlashcardItem(
             }
 
             Text(
-                text = "الأعراض الحقلية المميزة:",
+                text = agroText("الأعراض الحقلية المميزة:"),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.primary
             )
@@ -1632,16 +1630,16 @@ private fun DiseaseFlashcardItem(
                         )
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         Text(
-                            text = "المؤشر التشخيصي: ${card.diagnosticClue}",
+                            text = agroText("المؤشر التشخيصي: ${card.diagnosticClue}"),
                             style = MaterialTheme.typography.bodySmall
                         )
                         Text(
-                            text = "المادة الفعالة: ${card.activeIngredient}",
+                            text = agroText("المادة الفعالة: ${card.activeIngredient}"),
                             style = MaterialTheme.typography.bodySmall,
                             fontWeight = FontWeight.SemiBold
                         )
                         Text(
-                            text = "فترة التحريم (PHI): ${card.phiDays}",
+                            text = agroText("فترة التحريم (PHI): ${card.phiDays}"),
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.tertiary
                         )

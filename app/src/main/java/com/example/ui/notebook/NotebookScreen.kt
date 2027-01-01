@@ -1,5 +1,6 @@
 package com.example.ui.notebook
 
+import com.example.ui.agroText
 import android.Manifest
 import android.content.Intent
 import android.net.Uri
@@ -9,22 +10,18 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -42,6 +39,7 @@ import androidx.compose.material.icons.filled.AddAPhoto
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Science
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.ShowChart
 import androidx.compose.material.icons.filled.Timeline
@@ -49,8 +47,9 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -71,6 +70,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -88,8 +88,9 @@ import com.example.R
 import com.example.data.local.ExperimentEntity
 import com.example.data.local.MeasurementEntity
 import com.example.ui.theme.AgriTheme
-import com.example.ui.weather.WeatherContextBanner
-import com.example.ui.weather.WeatherContextMode
+import com.example.ui.theme.AgriBackgroundStyle
+import com.example.ui.theme.AgriPageHero
+import com.example.ui.theme.agriAmbientBackground
 import com.example.util.CsvExporter
 import com.example.util.PhotoStorageHelper
 import com.google.accompanist.permissions.ExperimentalPermissionsApi
@@ -104,6 +105,8 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlin.math.max
+import com.example.ui.weather.WeatherContextBanner
+import com.example.ui.weather.WeatherContextMode
 
 
 @Composable
@@ -117,7 +120,6 @@ fun NotebookScreen(
     val allMeasurements by viewModel.allMeasurements.collectAsStateWithLifecycle()
     val selectedExperiment by viewModel.selectedExperiment.collectAsStateWithLifecycle()
     val selectedMeasurements by viewModel.selectedMeasurements.collectAsStateWithLifecycle()
-    val bottomClearance = AgriTheme.bottomBarClearance
 
     var showCreateExperimentDialog by remember { mutableStateOf(false) }
     var showAddMeasurementDialog by remember { mutableStateOf(false) }
@@ -155,7 +157,7 @@ fun NotebookScreen(
     }
 
     Box(
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier.fillMaxSize().agriAmbientBackground(AgriBackgroundStyle.NOTEBOOK),
         contentAlignment = Alignment.TopCenter
     ) {
         val currentExp = selectedExperiment
@@ -164,21 +166,24 @@ fun NotebookScreen(
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
-                    .widthIn(max = 760.dp)
-                    .navigationBarsPadding(),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = bottomClearance + 76.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                    .widthIn(max = 760.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 92.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 item {
-                    WeatherContextBanner(mode = WeatherContextMode.NOTEBOOK)
+                    AgriPageHero(
+                        eyebrow = "AGROPRO • FIELD JOURNAL",
+                        title = "دفتر المزرعة",
+                        subtitle = "دوّن التجارب والقياسات وتابع تطور محاصيلك",
+                        icon = Icons.Default.Science
+                    )
                 }
 
                 if (experiments.isEmpty()) {
                     item {
                         Surface(
-                            color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                            shape = MaterialTheme.shapes.large,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            shape = RoundedCornerShape(24.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(
@@ -193,11 +198,11 @@ fun NotebookScreen(
                                     modifier = Modifier.size(40.dp)
                                 )
                                 Text(
-                                    text = "لا توجد تجارب مسجلة بعد",
+                                    text = agroText("لا توجد تجارب مسجلة بعد"),
                                     style = MaterialTheme.typography.titleMedium
                                 )
                                 Text(
-                                    text = "اضغط على «تجربة جديدة» لبدء تتبع تجارب الإنبات أو التسميد.",
+                                    text = agroText("اضغط على زر «تجربة جديدة» لبدء تتبع تجارب الإنبات أو التسميد."),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -217,26 +222,29 @@ fun NotebookScreen(
                 }
             }
 
-            ExtendedFloatingActionButton(
+            FloatingActionButton(
                 onClick = { showCreateExperimentDialog = true },
-                icon = { Icon(Icons.Default.Add, contentDescription = null) },
-                text = { Text("تجربة جديدة") },
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .navigationBarsPadding()
-                    .padding(end = 16.dp, bottom = bottomClearance)
+                    .padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 112.dp)
                     .testTag("fab_new_experiment")
-            )
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(Icons.Default.Add, contentDescription = null)
+                    Text(agroText("تجربة جديدة"))
+                }
+            }
         } else {
             // Experiment Detail View
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
-                    .widthIn(max = 760.dp)
-                    .navigationBarsPadding(),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = bottomClearance + 76.dp),
+                    .widthIn(max = 760.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 92.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 item {
@@ -253,7 +261,7 @@ fun NotebookScreen(
                         ) {
                             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
                             Spacer(Modifier.width(6.dp))
-                            Text("كل التجارب")
+                            Text(agroText("كل التجارب"))
                         }
 
                         FilterChip(
@@ -270,11 +278,10 @@ fun NotebookScreen(
 
                 item {
                     Card(
-                        shape = MaterialTheme.shapes.large,
+                        shape = RoundedCornerShape(24.dp),
                         colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
                         ),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
@@ -292,18 +299,18 @@ fun NotebookScreen(
                                 color = MaterialTheme.colorScheme.secondary
                             )
                             Text(
-                                text = "الموقع: ${currentExp.locationOrLab}",
+                                text = agroText("الموقع: ${currentExp.locationOrLab}"),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             if (currentExp.hypothesis.isNotBlank()) {
                                 Text(
-                                    text = "الفرضية: ${currentExp.hypothesis}",
+                                    text = agroText("الفرضية: ${currentExp.hypothesis}"),
                                     style = MaterialTheme.typography.bodyMedium
                                 )
                             }
 
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -314,7 +321,6 @@ fun NotebookScreen(
                                         val fileName = "AgriPro_Exp_${currentExp.id}.csv"
                                         saveCsvLauncher.launch(fileName)
                                     },
-                                    shape = MaterialTheme.shapes.small,
                                     modifier = Modifier
                                         .weight(1f)
                                         .height(48.dp)
@@ -322,7 +328,7 @@ fun NotebookScreen(
                                 ) {
                                     Icon(Icons.Default.Download, contentDescription = null)
                                     Spacer(Modifier.width(6.dp))
-                                    Text("تصدير CSV", maxLines = 1)
+                                    Text(agroText("تصدير CSV / Excel"), maxLines = 1)
                                 }
 
                                 OutlinedButton(
@@ -351,14 +357,13 @@ fun NotebookScreen(
                                             )
                                         }
                                     },
-                                    shape = MaterialTheme.shapes.small,
                                     modifier = Modifier
                                         .height(48.dp)
                                         .testTag("share_csv_button")
                                 ) {
-                                    Icon(Icons.Default.Share, contentDescription = "مشاركة CSV")
+                                    Icon(Icons.Default.Share, contentDescription = agroText("مشاركة CSV"))
                                     Spacer(Modifier.width(6.dp))
-                                    Text("مشاركة")
+                                    Text(agroText("مشاركة"))
                                 }
                             }
                         }
@@ -377,7 +382,7 @@ fun NotebookScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "سجل القياسات الميدانية (${selectedMeasurements.size})",
+                            text = agroText("سجل القياسات الميدانية (${selectedMeasurements.size})"),
                             style = MaterialTheme.typography.titleMedium
                         )
                     }
@@ -391,18 +396,22 @@ fun NotebookScreen(
                 }
             }
 
-            ExtendedFloatingActionButton(
+            FloatingActionButton(
                 onClick = { showAddMeasurementDialog = true },
-                icon = { Icon(Icons.Default.Add, contentDescription = null) },
-                text = { Text("إضافة قياس") },
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .navigationBarsPadding()
-                    .padding(end = 16.dp, bottom = bottomClearance)
+                    .padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 112.dp)
                     .testTag("fab_add_measurement")
-            )
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(Icons.Default.Add, contentDescription = null)
+                    Text(agroText("إضافة قياس"))
+                }
+            }
         }
     }
 
@@ -455,12 +464,11 @@ private fun ExperimentSummaryCard(
     val dateStr = remember(experiment.startDateMillis) {
         SimpleDateFormat("yyyy/MM/dd", Locale.US).format(Date(experiment.startDateMillis))
     }
-    Card(
-        shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
+    ElevatedCard(
+        shape = RoundedCornerShape(26.dp),
+        colors = CardDefaults.elevatedCardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
         ),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
@@ -493,7 +501,7 @@ private fun ExperimentSummaryCard(
                 ) {
                     Icon(
                         imageVector = Icons.Default.DeleteOutline,
-                        contentDescription = "حذف التجربة",
+                        contentDescription = agroText("حذف التجربة"),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
@@ -516,7 +524,7 @@ private fun ExperimentSummaryCard(
                     )
                 }
                 Text(
-                    text = "$measurementCount قياسات • بدء $dateStr",
+                    text = agroText("$measurementCount قياسات مسجلة • بدء $dateStr"),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -528,11 +536,10 @@ private fun ExperimentSummaryCard(
 @Composable
 private fun ExperimentGrowthChartCard(measurements: List<MeasurementEntity>) {
     Card(
-        shape = MaterialTheme.shapes.large,
+        shape = RoundedCornerShape(24.dp),
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
         ),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(
@@ -549,14 +556,14 @@ private fun ExperimentGrowthChartCard(measurements: List<MeasurementEntity>) {
                     tint = MaterialTheme.colorScheme.primary
                 )
                 Text(
-                    text = "منحنى تطور النمو والرطوبة",
+                    text = agroText("منحنى تطور النمو والرطوبة"),
                     style = MaterialTheme.typography.titleMedium
                 )
             }
 
             if (measurements.size < 2) {
                 Text(
-                    text = "أضف قياسين على الأقل لعرض الرسم البياني لتطور الارتفاع ورطوبة التربة.",
+                    text = agroText("أضف قياسين على الأقل لعرض الرسم البياني لتطور الارتفاع ورطوبة التربة."),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -572,12 +579,12 @@ private fun ExperimentGrowthChartCard(measurements: List<MeasurementEntity>) {
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "● ارتفاع النبات (سم)",
+                        text = agroText("● ارتفاع النبات (سم)"),
                         style = MaterialTheme.typography.labelSmall,
                         color = heightLineColor
                     )
                     Text(
-                        text = "● رطوبة التربة (%)",
+                        text = agroText("● رطوبة التربة (%)"),
                         style = MaterialTheme.typography.labelSmall,
                         color = moistureLineColor
                     )
@@ -658,17 +665,17 @@ private fun ExperimentGrowthChartCard(measurements: List<MeasurementEntity>) {
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
-                        text = "اليوم ${measurements.first().dayNumber}",
+                        text = agroText("اليوم ${measurements.first().dayNumber}"),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Text(
-                        text = "أقصى ارتفاع: ${String.format(Locale.US, "%.1f", maxHeight)} سم",
+                        text = agroText("أقصى ارتفاع: ${String.format(Locale.US, "%.1f", maxHeight)} سم"),
                         style = MaterialTheme.typography.labelSmall,
                         color = heightLineColor
                     )
                     Text(
-                        text = "اليوم ${measurements.last().dayNumber}",
+                        text = agroText("اليوم ${measurements.last().dayNumber}"),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -687,12 +694,11 @@ private fun MeasurementRowCard(
         SimpleDateFormat("yyyy/MM/dd", Locale.US).format(Date(measurement.recordedDateMillis))
     }
 
-    Card(
+    ElevatedCard(
         shape = MaterialTheme.shapes.medium,
-        colors = CardDefaults.cardColors(
+        colors = CardDefaults.elevatedCardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow
         ),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(
@@ -713,7 +719,7 @@ private fun MeasurementRowCard(
                         shape = RoundedCornerShape(50)
                     ) {
                         Text(
-                            text = "اليوم ${measurement.dayNumber}",
+                            text = agroText("اليوم ${measurement.dayNumber}"),
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onPrimaryContainer,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
@@ -731,7 +737,7 @@ private fun MeasurementRowCard(
                 ) {
                     Icon(
                         imageVector = Icons.Default.DeleteOutline,
-                        contentDescription = "حذف القياس",
+                        contentDescription = agroText("حذف القياس"),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
@@ -769,7 +775,7 @@ private fun MeasurementRowCard(
             if (!path.isNullOrBlank() && File(path).exists()) {
                 Image(
                     painter = rememberAsyncImagePainter(model = File(path)),
-                    contentDescription = "صورة مرفقة للقياس في اليوم ${measurement.dayNumber}",
+                    contentDescription = agroText("صورة مرفقة للقياس في اليوم ${measurement.dayNumber}"),
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -810,7 +816,6 @@ private fun MetricPill(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CreateExperimentDialog(
     onDismiss: () -> Unit,
@@ -826,7 +831,7 @@ private fun CreateExperimentDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("إنشاء تجربة زراعية جديدة") },
+        title = { Text(agroText("إنشاء تجربة زراعية جديدة")) },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -835,10 +840,9 @@ private fun CreateExperimentDialog(
                 OutlinedTextField(
                     value = title,
                     onValueChange = { title = it },
-                    label = { Text("عنوان التجربة *") },
-                    placeholder = { Text("مثال: تأثير هيومات البوتاسيوم على البطاطا") },
+                    label = { Text(agroText("عنوان التجربة *")) },
+                    placeholder = { Text(agroText("مثال: تأثير هيومات البوتاسيوم على البطاطا")) },
                     singleLine = true,
-                    shape = MaterialTheme.shapes.small,
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("exp_title_input")
@@ -846,16 +850,12 @@ private fun CreateExperimentDialog(
                 OutlinedTextField(
                     value = crop,
                     onValueChange = { crop = it },
-                    label = { Text("المحصول المدروس") },
+                    label = { Text(agroText("المحصول المدروس")) },
                     singleLine = true,
-                    shape = MaterialTheme.shapes.small,
                     modifier = Modifier.fillMaxWidth()
                 )
-                Text("نوع التجربة", style = MaterialTheme.typography.labelMedium)
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
+                Text(agroText("نوع التجربة:"), style = MaterialTheme.typography.labelMedium)
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     types.forEach { t ->
                         FilterChip(
                             selected = type == t,
@@ -867,17 +867,15 @@ private fun CreateExperimentDialog(
                 OutlinedTextField(
                     value = location,
                     onValueChange = { location = it },
-                    label = { Text("الموقع أو المخبر") },
+                    label = { Text(agroText("الموقع أو المخبر")) },
                     singleLine = true,
-                    shape = MaterialTheme.shapes.small,
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     value = hypothesis,
                     onValueChange = { hypothesis = it },
-                    label = { Text("الفرضية العلمية") },
+                    label = { Text(agroText("الفرضية العلمية")) },
                     maxLines = 2,
-                    shape = MaterialTheme.shapes.small,
                     modifier = Modifier.fillMaxWidth()
                 )
             }
@@ -888,11 +886,11 @@ private fun CreateExperimentDialog(
                 enabled = title.isNotBlank(),
                 modifier = Modifier.testTag("confirm_create_exp_button")
             ) {
-                Text("حفظ التجربة")
+                Text(agroText("حفظ التجربة"))
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("إلغاء") }
+            TextButton(onClick = onDismiss) { Text(agroText("إلغاء")) }
         }
     )
 }
@@ -913,16 +911,6 @@ private fun AddMeasurementDialog(
     var selectedPhotoUri by remember { mutableStateOf<Uri?>(null) }
     var pendingCameraUri by remember { mutableStateOf<Uri?>(null) }
     var hasRequestedCameraPermission by rememberSaveable { mutableStateOf(false) }
-
-    val parsedDay = dayText.trim().toIntOrNull()
-    val parsedHeight = heightText.trim().replace(',', '.').toDoubleOrNull()
-    val parsedLeaves = leavesText.trim().toIntOrNull()
-    val parsedMoisture = moistureText.trim().replace(',', '.').toDoubleOrNull()
-    val isDayValid = parsedDay != null && parsedDay >= 0
-    val isHeightValid = parsedHeight != null && parsedHeight >= 0.0
-    val isLeavesValid = parsedLeaves != null && parsedLeaves >= 0
-    val isMoistureValid = parsedMoisture != null && parsedMoisture in 0.0..100.0
-    val isFormValid = isDayValid && isHeightValid && isLeavesValid && isMoistureValid
 
     val picker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
@@ -964,7 +952,7 @@ private fun AddMeasurementDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("إضافة قياس دوري جديد") },
+        title = { Text(agroText("إضافة قياس دوري جديد")) },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -974,21 +962,17 @@ private fun AddMeasurementDialog(
                     OutlinedTextField(
                         value = dayText,
                         onValueChange = { dayText = it },
-                        label = { Text("رقم اليوم") },
-                        isError = !isDayValid,
+                        label = { Text(agroText("رقم اليوم")) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         singleLine = true,
-                        shape = MaterialTheme.shapes.small,
                         modifier = Modifier.weight(1f)
                     )
                     OutlinedTextField(
                         value = heightText,
                         onValueChange = { heightText = it },
-                        label = { Text("الارتفاع (سم)") },
-                        isError = !isHeightValid,
+                        label = { Text(agroText("الارتفاع (سم)")) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         singleLine = true,
-                        shape = MaterialTheme.shapes.small,
                         modifier = Modifier
                             .weight(1f)
                             .testTag("measurement_height_input")
@@ -998,37 +982,25 @@ private fun AddMeasurementDialog(
                     OutlinedTextField(
                         value = leavesText,
                         onValueChange = { leavesText = it },
-                        label = { Text("عدد الأوراق") },
-                        isError = !isLeavesValid,
+                        label = { Text(agroText("عدد الأوراق")) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         singleLine = true,
-                        shape = MaterialTheme.shapes.small,
                         modifier = Modifier.weight(1f)
                     )
                     OutlinedTextField(
                         value = moistureText,
                         onValueChange = { moistureText = it },
-                        label = { Text("الرطوبة (%)") },
-                        isError = !isMoistureValid,
+                        label = { Text(agroText("رطوبة التربة (%)")) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         singleLine = true,
-                        shape = MaterialTheme.shapes.small,
                         modifier = Modifier.weight(1f)
-                    )
-                }
-                if (!isFormValid) {
-                    Text(
-                        text = "تحقق من الأرقام المدخلة (الرطوبة بين 0 و 100%).",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.error
                     )
                 }
                 OutlinedTextField(
                     value = notes,
                     onValueChange = { notes = it },
-                    label = { Text("ملاحظات ميدانية") },
+                    label = { Text(agroText("ملاحظات ميدانية")) },
                     maxLines = 2,
-                    shape = MaterialTheme.shapes.small,
                     modifier = Modifier.fillMaxWidth()
                 )
                 Row(
@@ -1050,7 +1022,7 @@ private fun AddMeasurementDialog(
                     ) {
                         Icon(Icons.Default.AddAPhoto, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("كاميرا", maxLines = 1)
+                        Text(agroText("كاميرا"), maxLines = 1)
                     }
 
                     OutlinedButton(
@@ -1120,7 +1092,7 @@ private fun AddMeasurementDialog(
                 }
                 if (selectedPhotoUri != null) {
                     Text(
-                        text = "سيتم حفظ الصورة نهائياً في ذاكرة الجهاز مع القياس.",
+                        text = agroText("سيتم حفظ الصورة نهائياً في ذاكرة الجهاز مع القياس."),
                         style = MaterialTheme.typography.labelSmall,
                         color = semantic.safe
                     )
@@ -1130,30 +1102,27 @@ private fun AddMeasurementDialog(
         confirmButton = {
             Button(
                 onClick = {
-                    if (isFormValid) {
-                        onConfirm(
-                            parsedDay!!,
-                            parsedHeight!!,
-                            parsedLeaves!!,
-                            parsedMoisture!!,
-                            notes,
-                            selectedPhotoUri
-                        )
-                    }
+                    onConfirm(
+                        dayText.toIntOrNull() ?: suggestedDay,
+                        heightText.toDoubleOrNull() ?: 0.0,
+                        leavesText.toIntOrNull() ?: 0,
+                        moistureText.toDoubleOrNull() ?: 50.0,
+                        notes,
+                        selectedPhotoUri
+                    )
                 },
-                enabled = isFormValid,
                 modifier = Modifier
                     .height(48.dp)
                     .testTag("confirm_add_measurement_button")
             ) {
-                Text("تسجيل القياس")
+                Text(agroText("تسجيل القياس"))
             }
         },
         dismissButton = {
             TextButton(
                 onClick = onDismiss,
                 modifier = Modifier.height(48.dp)
-            ) { Text("إلغاء") }
+            ) { Text(agroText("إلغاء")) }
         }
     )
 }

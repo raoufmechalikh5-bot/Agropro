@@ -1,5 +1,7 @@
 package com.example.ui.fertilizer
 
+import com.example.ui.agroText
+import com.example.ui.components.ExpandableSuggestions
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -14,7 +16,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -33,8 +34,11 @@ import androidx.compose.material.icons.filled.BookmarkAdded
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Eco
 import androidx.compose.material.icons.filled.Grass
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Science
@@ -44,6 +48,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
@@ -70,6 +75,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
@@ -83,12 +89,15 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.data.local.FertilizerCalculationEntity
 import com.example.ui.theme.AgriTheme
-import com.example.ui.weather.WeatherContextBanner
-import com.example.ui.weather.WeatherContextMode
+import com.example.ui.theme.AgriBackgroundStyle
+import com.example.ui.theme.AgriPageHero
+import com.example.ui.theme.agriAmbientBackground
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlin.math.ceil
+import com.example.ui.weather.WeatherContextBanner
+import com.example.ui.weather.WeatherContextMode
 
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -101,32 +110,39 @@ fun FertilizerCalculatorScreen(
     val savedCalculations by viewModel.savedCalculations.collectAsStateWithLifecycle()
     val focusManager = LocalFocusManager.current
     var cropDropdownExpanded by remember { mutableStateOf(false) }
-    val bottomClearance = AgriTheme.bottomBarClearance
+    var historyExpanded by remember { mutableStateOf(false) }
 
     Box(
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier.fillMaxSize().agriAmbientBackground(AgriBackgroundStyle.FERTILIZER),
         contentAlignment = Alignment.TopCenter
     ) {
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .widthIn(max = 760.dp)
-                .navigationBarsPadding(),
-            contentPadding = PaddingValues(start = 16.dp, top = 12.dp, end = 16.dp, bottom = bottomClearance),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+                .widthIn(max = 760.dp),
+            contentPadding = PaddingValues(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 120.dp),
+            verticalArrangement = Arrangement.spacedBy(13.dp)
         ) {
-            item {
+                     item {
                 WeatherContextBanner(mode = WeatherContextMode.FERTILIZER)
+            }
+
+            item {
+                AgriPageHero(
+                    eyebrow = "AGROPRO • NUTRITION",
+                    title = "حاسبة NPK الذكية",
+                    subtitle = "احسب احتياجات التسميد حسب محصولك ومساحة أرضك",
+                    icon = Icons.Default.Grass
+                )
             }
 
             // Crop Type & Stage Input Card
             item {
-                Card(
-                    shape = MaterialTheme.shapes.large,
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
+                ElevatedCard(
+                    shape = RoundedCornerShape(24.dp),
+                    colors = CardDefaults.elevatedCardColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
                     ),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
@@ -143,7 +159,7 @@ fun FertilizerCalculatorScreen(
                                 tint = MaterialTheme.colorScheme.primary
                             )
                             Text(
-                                text = "المحصول ومرحلة النمو",
+                                text = agroText("1. اختيار نوع المحصول ومرحلة النمو"),
                                 style = MaterialTheme.typography.titleMedium
                             )
                         }
@@ -160,7 +176,6 @@ fun FertilizerCalculatorScreen(
                                 trailingIcon = {
                                     ExposedDropdownMenuDefaults.TrailingIcon(expanded = cropDropdownExpanded)
                                 },
-                                shape = MaterialTheme.shapes.small,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .menuAnchor(MenuAnchorType.PrimaryNotEditable)
@@ -185,7 +200,7 @@ fun FertilizerCalculatorScreen(
 
                         Text(
                             text = stringResource(R.string.fertilizer_calc_stage_label),
-                            style = MaterialTheme.typography.labelMedium,
+                            style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
 
@@ -199,18 +214,30 @@ fun FertilizerCalculatorScreen(
                                 )
                             }
                         }
+
+                        Surface(
+                            color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.45f),
+                            shape = MaterialTheme.shapes.small,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = agroText("هذه تقديرات إرشادية مبنية على احتياجات مرجعية للمحصول والمرحلة، وليست بديلاً عن تحليل التربة أو توصية مهندس زراعي محلي."),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                modifier = Modifier.padding(12.dp)
+                            )
+                        }
                     }
                 }
             }
 
             // Area Size Input Card
             item {
-                Card(
-                    shape = MaterialTheme.shapes.large,
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
+                ElevatedCard(
+                    shape = RoundedCornerShape(24.dp),
+                    colors = CardDefaults.elevatedCardColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
                     ),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
@@ -227,7 +254,7 @@ fun FertilizerCalculatorScreen(
                                 tint = MaterialTheme.colorScheme.secondary
                             )
                             Text(
-                                text = "مساحة الأرض",
+                                text = agroText("2. تحديد مساحة الأرض"),
                                 style = MaterialTheme.typography.titleMedium
                             )
                         }
@@ -243,7 +270,7 @@ fun FertilizerCalculatorScreen(
                             } else {
                                 {
                                     Text(
-                                        text = "المساحة المعادلة: ${formatMetric(state.result.areaHectares)} هكتار",
+                                        text = agroText("المساحة المعادلة: ${formatMetric(state.result.areaHectares)} هكتار"),
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
@@ -312,7 +339,7 @@ fun FertilizerCalculatorScreen(
                                         onClick = { viewModel.updatePlotLabel("") },
                                         modifier = Modifier.size(48.dp)
                                     ) {
-                                        Icon(Icons.Default.Clear, contentDescription = "مسح اسم الحقل")
+                                        Icon(Icons.Default.Clear, contentDescription = agroText("مسح اسم الحقل"))
                                     }
                                 }
                             },
@@ -401,7 +428,10 @@ fun FertilizerCalculatorScreen(
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.padding(top = 4.dp)
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 4.dp)
+                        .clickable { historyExpanded = !historyExpanded }
                 ) {
                     Icon(
                         imageVector = Icons.Default.History,
@@ -410,12 +440,22 @@ fun FertilizerCalculatorScreen(
                     )
                     Text(
                         text = stringResource(R.string.fertilizer_calc_history_heading),
-                        style = MaterialTheme.typography.titleMedium
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        text = if (savedCalculations.isEmpty()) agroText("لا توجد حسابات") else "${savedCalculations.size}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Icon(
+                        imageVector = if (historyExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                        contentDescription = if (historyExpanded) agroText("إخفاء السجل") else agroText("عرض السجل")
                     )
                 }
             }
 
-            if (savedCalculations.isEmpty()) {
+            if (historyExpanded && savedCalculations.isEmpty()) {
                 item {
                     Surface(
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -442,12 +482,65 @@ fun FertilizerCalculatorScreen(
                         }
                     }
                 }
-            } else {
+            } else if (historyExpanded) {
                 items(savedCalculations, key = { it.id }) { record ->
                     SavedFertilizerCalculationCard(
                         record = record,
                         onLoad = { viewModel.loadSavedCalculation(record) },
                         onDelete = { viewModel.deleteSavedCalculation(record.id) }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FertilizerHeroHeader() {
+    Surface(
+        shape = RoundedCornerShape(24.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(
+                    Brush.horizontalGradient(
+                        colors = listOf(
+                            MaterialTheme.colorScheme.primaryContainer,
+                            MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.75f)
+                        )
+                    )
+                )
+                .padding(16.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Surface(
+                    color = MaterialTheme.colorScheme.primary,
+                    shape = CircleShape,
+                    modifier = Modifier.size(48.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Default.Grass,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onPrimary
+                        )
+                    }
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = stringResource(R.string.fertilizer_calc_title),
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
+                    Text(
+                        text = stringResource(R.string.fertilizer_calc_subtitle),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
@@ -464,11 +557,11 @@ private fun NpkRecommendationCard(
 ) {
     val semantic = AgriTheme.semantic
     Card(
-        shape = MaterialTheme.shapes.large,
+        shape = RoundedCornerShape(28.dp),
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
         ),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.32f)),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("fertilizer_npk_result_card")
@@ -526,7 +619,7 @@ private fun NpkRecommendationCard(
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Text(
-                        text = "النسبة المتوازنة (N : P₂O₅ : K₂O)",
+                        text = agroText("النسبة المتوازنة (N : P₂O₅ : K₂O)"),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onPrimaryContainer
                     )
@@ -538,7 +631,7 @@ private fun NpkRecommendationCard(
                         modifier = Modifier.testTag("fertilizer_npk_ratio_value")
                     )
                     Text(
-                        text = "التركيبة التجارية المقترحة: ${crop.commercialBlendHint}",
+                        text = agroText("التركيبة التجارية المقترحة: ${crop.commercialBlendHint}"),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -635,29 +728,28 @@ private fun NpkProportionStackedBar(
             val pWidth = size.width * (pShare / total)
             val kWidth = (size.width - nWidth - pWidth).coerceAtLeast(0f)
 
-            // Draw from right edge for RTL consistency with Arabic labels
-            var rightEdge = size.width
+            var currentX = 0f
             if (nWidth > 0f) {
-                rightEdge -= nWidth
                 drawRect(
                     color = nColor,
-                    topLeft = Offset(rightEdge, 0f),
+                    topLeft = Offset(currentX, 0f),
                     size = Size(nWidth, size.height)
                 )
+                currentX += nWidth
             }
             if (pWidth > 0f) {
-                rightEdge -= pWidth
                 drawRect(
                     color = pColor,
-                    topLeft = Offset(rightEdge, 0f),
+                    topLeft = Offset(currentX, 0f),
                     size = Size(pWidth, size.height)
                 )
+                currentX += pWidth
             }
             if (kWidth > 0f) {
                 drawRect(
                     color = kColor,
-                    topLeft = Offset(0f, 0f),
-                    size = Size(rightEdge.coerceAtLeast(0f), size.height)
+                    topLeft = Offset(currentX, 0f),
+                    size = Size(kWidth, size.height)
                 )
             }
         }
@@ -738,13 +830,13 @@ private fun NutrientRatioTile(
                 color = onContainerColor.copy(alpha = 0.8f)
             )
             Text(
-                text = "${formatMetric(totalKg)} كغ",
+                text = agroText("${formatMetric(totalKg)} كغ"),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
                 color = onContainerColor
             )
             Text(
-                text = "${formatMetric(perHaKg)} كغ/هـ",
+                text = agroText("${formatMetric(perHaKg)} كغ/هـ"),
                 style = MaterialTheme.typography.labelSmall,
                 color = onContainerColor.copy(alpha = 0.8f)
             )
@@ -757,12 +849,11 @@ private fun CommercialFertilizerBreakdownCard(
     crop: FertilizerCrop,
     result: FertilizerNpkResult
 ) {
-    Card(
-        shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
+    ElevatedCard(
+        shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.elevatedCardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
         ),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("fertilizer_commercial_card")
@@ -809,45 +900,17 @@ private fun CommercialFertilizerBreakdownCard(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(
-                    text = "إجمالي الأسمدة التجارية المطلوبة للمساحة: ${formatMetric(result.totalCommercialKg)} كغ",
+                    text = agroText("إجمالي الأسمدة التجارية المطلوبة للمساحة: ${formatMetric(result.totalCommercialKg)} كغ"),
                     style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.onPrimaryContainer,
                     modifier = Modifier.padding(12.dp)
                 )
             }
 
-            Surface(
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                shape = MaterialTheme.shapes.medium,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    modifier = Modifier.padding(12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.Top
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.TipsAndUpdates,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.tertiary
-                    )
-                    Column(
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Text(
-                            text = "توصية المحصول (pH مثالي: ${crop.idealPhRange})",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                        Text(
-                            text = crop.agronomyTipAr,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            }
+            ExpandableSuggestions(
+                items = listOf(crop.agronomyTipAr),
+                title = "توصية المحصول • pH مثالي: ${crop.idealPhRange}"
+            )
         }
     }
 }
@@ -878,14 +941,14 @@ private fun CommercialFertilizerRow(
                     fontWeight = FontWeight.Medium
                 )
                 Text(
-                    text = "حوالي $bags25Kg كيس (وزن 25 كغ)",
+                    text = agroText("حوالي $bags25Kg كيس (وزن 25 كغ)"),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
             Spacer(Modifier.width(8.dp))
             Text(
-                text = "${formatMetric(kg)} كغ",
+                text = agroText("${formatMetric(kg)} كغ"),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
                 color = accentColor
@@ -951,12 +1014,12 @@ private fun SavedFertilizerCalculationCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text(
-                    text = "NPK: ${record.npkRatio}  |  إجمالي الأسمدة: ${formatMetric(record.totalCommercialKg)} كغ",
+                    text = agroText("NPK: ${record.npkRatio}  |  إجمالي الأسمدة: ${formatMetric(record.totalCommercialKg)} كغ"),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.primary
                 )
                 Text(
-                    text = "$dateStr • اضغط لإعادة التحميل",
+                    text = agroText("$dateStr • اضغط لإعادة التحميل"),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -970,7 +1033,7 @@ private fun SavedFertilizerCalculationCard(
             ) {
                 Icon(
                     imageVector = Icons.Default.DeleteOutline,
-                    contentDescription = "حذف الحساب المحفوظ",
+                    contentDescription = agroText("حذف الحساب المحفوظ"),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }

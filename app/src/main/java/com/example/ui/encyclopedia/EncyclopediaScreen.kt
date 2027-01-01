@@ -1,25 +1,31 @@
 package com.example.ui.encyclopedia
 
+import com.example.ui.agroText
+import com.example.ui.components.ExpandableSuggestions
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.expandHorizontally
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -42,6 +48,7 @@ import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.LocalPharmacy
 import androidx.compose.material.icons.filled.Science
 import androidx.compose.material.icons.filled.Search
@@ -52,7 +59,9 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
@@ -77,8 +86,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -93,6 +100,9 @@ import com.example.data.catalog.CompatibilityLevel
 import com.example.data.catalog.TankMixResult
 import com.example.data.local.PesticideNoteEntity
 import com.example.ui.theme.AgriTheme
+import com.example.ui.theme.AgriBackgroundStyle
+import com.example.ui.theme.AgriPageHero
+import com.example.ui.theme.agriAmbientBackground
 import com.example.util.PhotoStorageHelper
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -107,144 +117,310 @@ fun EncyclopediaScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val bottomClearance = AgriTheme.bottomBarClearance
 
     var editingNoteForItem by remember { mutableStateOf<AgrochemicalItem?>(null) }
     var showAddCustomDialog by remember { mutableStateOf(false) }
+    var categoryMenuExpanded by remember { mutableStateOf(false) }
+    var showProductsSection by rememberSaveable { mutableStateOf(true) }
 
     Box(
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier.fillMaxSize().agriAmbientBackground(AgriBackgroundStyle.ENCYCLOPEDIA),
         contentAlignment = Alignment.TopCenter
     ) {
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .widthIn(max = 760.dp)
-                .navigationBarsPadding(),
-            contentPadding = PaddingValues(start = 16.dp, top = 12.dp, end = 16.dp, bottom = bottomClearance),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .widthIn(max = 760.dp),
+            contentPadding = PaddingValues(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 120.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             item {
-                OutlinedTextField(
-                    value = state.searchQuery,
-                    onValueChange = viewModel::updateSearchQuery,
-                    label = { Text("ابحث بالاسم، المادة الفعالة، أو الآفة") },
-                    placeholder = { Text("مثال: أزوكسيستروبين، عين الطاووس...") },
-                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                    trailingIcon = {
-                        if (state.searchQuery.isNotEmpty()) {
-                            IconButton(
-                                onClick = { viewModel.updateSearchQuery("") },
-                                modifier = Modifier.size(48.dp)
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp, vertical = 4.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            text = agroText("الموسوعة الزراعية"),
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = agroText("المركبات الزراعية وفحص قابلية الخلط"),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    val productsSelected = showProductsSection
+                    Surface(
+                        modifier = Modifier.fillMaxWidth().testTag("encyclopedia_section_toggle"),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        shape = RoundedCornerShape(18.dp),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Surface(
+                                modifier = Modifier.weight(1f).height(46.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .clickable { showProductsSection = true }
+                                    .testTag("tab_encyclopedia_products"),
+                                color = if (productsSelected) MaterialTheme.colorScheme.primary else androidx.compose.ui.graphics.Color.Transparent,
+                                shape = RoundedCornerShape(14.dp)
                             ) {
-                                Icon(Icons.Default.Clear, contentDescription = "مسح البحث")
+                                Row(
+                                    modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center
+                                ) {
+                                    Icon(
+                                        Icons.Default.LocalPharmacy,
+                                        contentDescription = null,
+                                        tint = if (productsSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    Text(
+                                        text = agroText("المركبات الزراعية"),
+                                        modifier = Modifier.padding(start = 6.dp),
+                                        fontWeight = if (productsSelected) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (productsSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                            Surface(
+                                modifier = Modifier.weight(1f).height(46.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .clickable {
+                                        showProductsSection = false
+                                        if (!state.isTankMixExpanded) viewModel.toggleTankMixExpanded()
+                                    }
+                                    .testTag("tab_encyclopedia_mix_checker"),
+                                color = if (!productsSelected) MaterialTheme.colorScheme.primary else androidx.compose.ui.graphics.Color.Transparent,
+                                shape = RoundedCornerShape(14.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center
+                                ) {
+                                    Icon(
+                                        Icons.Default.Science,
+                                        contentDescription = null,
+                                        tint = if (!productsSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    Text(
+                                        text = agroText("فحص قابلية الخلط"),
+                                        modifier = Modifier.padding(start = 6.dp),
+                                        fontWeight = if (!productsSelected) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (!productsSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                             }
                         }
-                    },
-                    singleLine = true,
-                    shape = MaterialTheme.shapes.medium,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("encyclopedia_search_input")
-                )
+                    }
+                }
             }
 
-            item {
-                LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    items(AgroCategory.entries) { category ->
-                        FilterChip(
-                            selected = state.selectedCategory == category,
-                            onClick = { viewModel.selectCategory(category) },
-                            label = { Text(category.titleAr) },
-                            modifier = Modifier.testTag("category_chip_${category.name}")
+            if (showProductsSection) {
+                item {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            shape = RoundedCornerShape(24.dp),
+                            border = BorderStroke(
+                                1.dp,
+                                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+                            )
+                        ) {
+                            OutlinedTextField(
+                                value = state.searchQuery,
+                                onValueChange = viewModel::updateSearchQuery,
+                                placeholder = {
+                                    Text(
+                                        agroText("ابحث عن مركب أو مادة فعالة أو آفة"),
+                                        style = MaterialTheme.typography.bodyMedium
+                                    )
+                                },
+                                leadingIcon = {
+                                    Icon(
+                                        Icons.Default.Search,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                },
+                                trailingIcon = {
+                                    if (state.searchQuery.isNotEmpty()) {
+                                        IconButton(
+                                            onClick = { viewModel.updateSearchQuery("") },
+                                            modifier = Modifier.size(44.dp)
+                                        ) {
+                                            Icon(Icons.Default.Clear, contentDescription = agroText("مسح البحث"))
+                                        }
+                                    }
+                                },
+                                singleLine = true,
+                                shape = RoundedCornerShape(20.dp),
+                                colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+                                    unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+                                    focusedContainerColor = MaterialTheme.colorScheme.surface,
+                                    unfocusedBorderColor = androidx.compose.ui.graphics.Color.Transparent,
+                                    focusedBorderColor = androidx.compose.ui.graphics.Color.Transparent
+                                ),
+                                modifier = Modifier.fillMaxWidth().height(54.dp)
+                                    .padding(4.dp)
+                                    .testTag("encyclopedia_search_input")
+                            )
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(modifier = Modifier.weight(1f)) {
+                                TextButton(
+                                    onClick = { categoryMenuExpanded = true },
+                                    modifier = Modifier.fillMaxWidth().height(40.dp)
+                                        .testTag("encyclopedia_category_filter"),
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                                ) {
+                                    Icon(Icons.Default.FilterList, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(
+                                        text = agroText(
+                                            if (state.selectedCategory == AgroCategory.ALL) "فلترة: الكل"
+                                            else "فلترة: ${state.selectedCategory.titleAr}"
+                                        ),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Spacer(Modifier.width(3.dp))
+                                    Icon(Icons.Default.ExpandMore, contentDescription = null, modifier = Modifier.size(18.dp))
+                                }
+
+                                DropdownMenu(
+                                    expanded = categoryMenuExpanded,
+                                    onDismissRequest = { categoryMenuExpanded = false }
+                                ) {
+                                    AgroCategory.entries.forEach { category ->
+                                        DropdownMenuItem(
+                                            text = {
+                                                Text(agroText(if (category == AgroCategory.ALL) "الكل" else category.titleAr))
+                                            },
+                                            onClick = {
+                                                viewModel.selectCategory(category)
+                                                categoryMenuExpanded = false
+                                            },
+                                            leadingIcon = {
+                                                if (state.selectedCategory == category) {
+                                                    Icon(Icons.Default.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                                }
+                                            },
+                                            modifier = Modifier.testTag("category_chip_${category.name}")
+                                        )
+                                    }
+                                }
+                            }
+
+                            OutlinedButton(
+                                onClick = { showAddCustomDialog = true },
+                                modifier = Modifier.width(112.dp).height(40.dp)
+                                    .testTag("add_custom_pesticide_button"),
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(5.dp))
+                                Text(agroText("إضافة"), maxLines = 1)
+                            }
+                        }
+                    }
+                }
+
+                item {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = agroText("المركبات الزراعية"),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = agroText("${state.filteredItems.size} مركب"),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
-            }
 
-            item {
-                TankMixCheckerCard(
-                    allItems = state.allItems,
-                    productA = state.mixProductA,
-                    productB = state.mixProductB,
-                    mixResult = state.mixResult,
-                    isExpanded = state.isTankMixExpanded,
-                    onToggleExpanded = viewModel::toggleTankMixExpanded,
-                    onSelectA = viewModel::setMixProductA,
-                    onSelectB = viewModel::setMixProductB
-                )
-            }
-
-            item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "المركبات المتوفرة (${state.filteredItems.size} • محفوظة محلياً)",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.weight(1f)
-                    )
-                    FilledTonalButton(
-                        onClick = { showAddCustomDialog = true },
-                        modifier = Modifier
-                            .height(48.dp)
-                            .testTag("add_custom_pesticide_button")
-                    ) {
-                        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("إضافة منتج")
-                    }
-                }
-            }
-
-            if (state.filteredItems.isEmpty()) {
-                item {
-                    Surface(
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        shape = MaterialTheme.shapes.large,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(28.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                if (state.filteredItems.isEmpty()) {
+                    item {
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            shape = RoundedCornerShape(24.dp),
+                            modifier = Modifier.fillMaxWidth()
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.LocalPharmacy,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.outline,
-                                modifier = Modifier.size(40.dp)
-                            )
-                            Text(
-                                text = "لا توجد مركبات مطابقة للبحث",
-                                style = MaterialTheme.typography.titleMedium
-                            )
-                            Text(
-                                text = "جرّب البحث باسم المادة الفعالة أو اختر تصنيف «الكل».",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                            Column(
+                                modifier = Modifier.padding(28.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(Icons.Default.LocalPharmacy, contentDescription = null, tint = MaterialTheme.colorScheme.outline, modifier = Modifier.size(40.dp))
+                                Text(text = agroText("لا توجد مركبات مطابقة للبحث"), style = MaterialTheme.typography.titleMedium)
+                                Text(
+                                    text = agroText("جرّب البحث باسم المادة الفعالة أو اختر تصنيف «الكل»."),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                         }
+                    }
+                } else {
+                    items(state.filteredItems, key = { it.id }) { item ->
+                        val savedNote = state.notesById[item.id]
+                        val isCustom = item.id in state.customItemIds
+                        AgrochemicalCard(
+                            item = item,
+                            savedNote = savedNote,
+                            isCustom = isCustom,
+                            onAddToMix = { viewModel.addItemToMixChecker(item) },
+                            onEditNote = { editingNoteForItem = item },
+                            onDeleteNote = { viewModel.deletePesticideNote(item.id) },
+                            onDeleteCustom = { viewModel.deleteCustomAgrochemical(item.id) }
+                        )
                     }
                 }
             } else {
-                items(state.filteredItems, key = { it.id }) { item ->
-                    val savedNote = state.notesById[item.id]
-                    val isCustom = item.id in state.customItemIds
-                    AgrochemicalCard(
-                        item = item,
-                        savedNote = savedNote,
-                        isCustom = isCustom,
-                        onAddToMix = { viewModel.addItemToMixChecker(item) },
-                        onEditNote = { editingNoteForItem = item },
-                        onDeleteNote = { viewModel.deletePesticideNote(item.id) },
-                        onDeleteCustom = { viewModel.deleteCustomAgrochemical(item.id) }
+                item {
+                    TankMixCheckerCard(
+                        allItems = state.allItems,
+                        productA = state.mixProductA,
+                        productB = state.mixProductB,
+                        mixResult = state.mixResult,
+                        isExpanded = state.isTankMixExpanded,
+                        onToggleExpanded = viewModel::toggleTankMixExpanded,
+                        onSelectA = viewModel::setMixProductA,
+                        onSelectB = viewModel::setMixProductB
                     )
                 }
             }
@@ -310,44 +486,39 @@ private fun TankMixCheckerCard(
     var expandedB by remember { mutableStateOf(false) }
 
     val semantic = AgriTheme.semantic
-    val style = when (mixResult.level) {
-        CompatibilityLevel.COMPATIBLE -> MixBadgeStyle(
-            accent = semantic.safe,
-            container = semantic.safeContainer,
-            onContainer = semantic.onSafeContainer,
-            icon = Icons.Default.CheckCircle
+    val (accentColor, containerColor, onContainerColor, statusIcon) = when (mixResult.level) {
+        CompatibilityLevel.COMPATIBLE -> listOf(
+            semantic.safe,
+            semantic.safeContainer,
+            semantic.onSafeContainer,
+            Icons.Default.CheckCircle
         )
-        CompatibilityLevel.CAUTION -> MixBadgeStyle(
-            accent = semantic.warning,
-            container = semantic.warningContainer,
-            onContainer = semantic.onWarningContainer,
-            icon = Icons.Default.WarningAmber
+        CompatibilityLevel.CAUTION -> listOf(
+            semantic.warning,
+            semantic.warningContainer,
+            semantic.onWarningContainer,
+            Icons.Default.WarningAmber
         )
-        CompatibilityLevel.INCOMPATIBLE -> MixBadgeStyle(
-            accent = semantic.danger,
-            container = semantic.dangerContainer,
-            onContainer = semantic.onDangerContainer,
-            icon = Icons.Default.Dangerous
+        CompatibilityLevel.INCOMPATIBLE -> listOf(
+            semantic.danger,
+            semantic.dangerContainer,
+            semantic.onDangerContainer,
+            Icons.Default.Dangerous
         )
     }
-    val statusAccent = style.accent
-    val statusContainer = style.container
-    val statusOnContainer = style.onContainer
-    val statusVector = style.icon
+    val statusAccent = accentColor as androidx.compose.ui.graphics.Color
+    val statusContainer = containerColor as androidx.compose.ui.graphics.Color
+    val statusOnContainer = onContainerColor as androidx.compose.ui.graphics.Color
+    val statusVector = statusIcon as androidx.compose.ui.graphics.vector.ImageVector
 
     Card(
-        shape = MaterialTheme.shapes.large,
+        shape = RoundedCornerShape(24.dp),
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
         ),
-        border = BorderStroke(
-            width = 1.dp,
-            color = if (isExpanded) statusAccent.copy(alpha = 0.45f)
-            else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
-        ),
+        border = BorderStroke(1.5.dp, statusAccent.copy(alpha = 0.45f)),
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onToggleExpanded)
             .testTag("tank_mix_checker_card")
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
@@ -368,11 +539,11 @@ private fun TankMixCheckerCard(
                     )
                     Column {
                         Text(
-                            text = "فحص قابلية الخلط (Tank-Mix)",
+                            text = agroText("فحص قابلية الخلط (Tank-Mix)"),
                             style = MaterialTheme.typography.titleMedium
                         )
                         Text(
-                            text = "تحقق من التوافق الكيميائي قبل الخلط في خزان الرش",
+                            text = agroText("تحقق من التوافق الكيميائي قبل الخلط في خزان الرش"),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -404,7 +575,7 @@ private fun TankMixCheckerCard(
                             value = productA.commercialName,
                             onValueChange = {},
                             readOnly = true,
-                            label = { Text("المنتج الأول (أ)") },
+                            label = { Text(agroText("المنتج الأول (أ)")) },
                             trailingIcon = {
                                 ExposedDropdownMenuDefaults.TrailingIcon(expanded = expandedA)
                             },
@@ -437,7 +608,7 @@ private fun TankMixCheckerCard(
                             value = productB.commercialName,
                             onValueChange = {},
                             readOnly = true,
-                            label = { Text("المنتج الثاني (ب)") },
+                            label = { Text(agroText("المنتج الثاني (ب)")) },
                             trailingIcon = {
                                 ExposedDropdownMenuDefaults.TrailingIcon(expanded = expandedB)
                             },
@@ -494,10 +665,9 @@ private fun TankMixCheckerCard(
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = statusOnContainer
                             )
-                            Text(
-                                text = "إرشاد الخلط: ${mixResult.mixingAdviceAr}",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = statusAccent
+                            ExpandableSuggestions(
+                                items = listOf(mixResult.mixingAdviceAr),
+                                title = "إرشاد الخلط الآمن"
                             )
                         }
                     }
@@ -519,85 +689,113 @@ private fun AgrochemicalCard(
 ) {
     var isExpanded by remember(item.id) { mutableStateOf(false) }
 
-    Card(
-        shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
+    ElevatedCard(
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.elevatedCardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
         ),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
         modifier = Modifier
             .fillMaxWidth()
             .clickable { isExpanded = !isExpanded }
             .testTag("agro_card_${item.id}")
     ) {
         Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = item.commercialName,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                    maxLines = if (isExpanded) 2 else 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
-                Spacer(Modifier.width(8.dp))
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                val productImageUrl = when (item.id) {
+                    "amistar_top" -> "https://www.syngenta.com.pk/sites/g/files/kgtney1471/files/media/image/2024/09/05/amistar-top.jpg"
+                    "ridomil_gold" -> "https://product.hstatic.net/200000722083/product/upload_6b18b857b3d74859b694f708b6c12e69_grande.jpg"
+                    "actara_25" -> "https://www.syngenta.com.pk/sites/g/files/kgtney1471/files/media/image/2025/01/16/Actara-25-WG-Product-Image.png"
+                    else -> null
+                }
+                val categoryIcon = when (item.category) {
+                    AgroCategory.FUNGICIDE -> Icons.Default.Science
+                    AgroCategory.INSECTICIDE -> Icons.Default.BugReport
+                    AgroCategory.HERBICIDE -> Icons.Default.Dangerous
+                    AgroCategory.COPPER_SULFUR -> Icons.Default.LocalPharmacy
+                    AgroCategory.FERTILIZER -> Icons.Default.AddCircleOutline
+                    AgroCategory.ALL -> Icons.Default.LocalPharmacy
+                }
+                Surface(
+                    modifier = Modifier.size(64.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surface
                 ) {
-                    if (savedNote != null) {
+                    Box(contentAlignment = Alignment.Center) {
                         Icon(
-                            imageVector = Icons.Default.StickyNote2,
-                            contentDescription = "توجد ملاحظة محفوظة",
+                            imageVector = categoryIcon,
+                            contentDescription = agroText("رمز فئة ${item.category.titleAr}"),
                             tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(16.dp)
+                            modifier = Modifier.size(29.dp)
+                        )
+                        if (productImageUrl != null) {
+                            Image(
+                                painter = rememberAsyncImagePainter(model = productImageUrl),
+                                contentDescription = agroText("صورة عبوة ${item.commercialName}"),
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier.fillMaxSize().padding(3.dp)
+                            )
+                        }
+                    }
+                }
+
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = item.commercialName,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Icon(
+                            imageVector = if (isExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                            contentDescription = if (isExpanded) "طي التفاصيل" else "عرض التفاصيل",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(22.dp)
                         )
                     }
+                    Text(
+                        text = agroText("المادة الفعالة: ${item.activeIngredient}"),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                     Surface(
                         color = MaterialTheme.colorScheme.tertiaryContainer,
                         shape = RoundedCornerShape(50)
                     ) {
                         Text(
-                            text = item.modeCode,
+                            text = item.category.titleAr,
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onTertiaryContainer,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                         )
                     }
-                    Icon(
-                        imageVector = if (isExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                        contentDescription = if (isExpanded) "طي التفاصيل" else "عرض التفاصيل",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(22.dp)
-                    )
                 }
             }
 
-            Row(
-                verticalAlignment = Alignment.Top,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Default.BugReport,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.secondary,
-                    modifier = Modifier.size(16.dp)
-                )
-                Text(
-                    text = "الآفات المستهدفة: ${item.targetPests}",
-                    style = MaterialTheme.typography.bodySmall,
-                    maxLines = if (isExpanded) 6 else 2,
-                    overflow = TextOverflow.Ellipsis
-                )
+            if (isExpanded) {
+                Row(
+                    verticalAlignment = Alignment.Top,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(Icons.Default.BugReport, contentDescription = null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(16.dp))
+                    Text(text = agroText("الآفات المستهدفة: ${item.targetPests}"), style = MaterialTheme.typography.bodySmall)
+                }
             }
-
             AnimatedVisibility(visible = isExpanded) {
                 Column(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -605,19 +803,19 @@ private fun AgrochemicalCard(
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
                     Text(
-                        text = "المادة الفعالة: ${item.activeIngredient}",
+                        text = agroText("المادة الفعالة: ${item.activeIngredient}"),
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.SemiBold
                     )
 
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
-                            text = "الجرعة الموصى بها: ${item.recommendedDosage}",
+                            text = agroText("الجرعة الموصى بها: ${item.recommendedDosage}"),
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = "فترة التحريم (PHI): ${item.phiDays}",
+                            text = agroText("فترة التحريم (PHI): ${item.phiDays}"),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.secondary
                         )
@@ -659,7 +857,7 @@ private fun AgrochemicalCard(
                                             modifier = Modifier.size(18.dp)
                                         )
                                         Text(
-                                            text = "ملاحظتك المحفوظة محلياً:",
+                                            text = agroText("ملاحظتك المحفوظة محلياً:"),
                                             style = MaterialTheme.typography.labelMedium,
                                             color = MaterialTheme.colorScheme.primary
                                         )
@@ -670,7 +868,7 @@ private fun AgrochemicalCard(
                                     ) {
                                         Icon(
                                             imageVector = Icons.Default.DeleteOutline,
-                                            contentDescription = "حذف الملاحظة",
+                                            contentDescription = agroText("حذف الملاحظة"),
                                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                             modifier = Modifier.size(20.dp)
                                         )
@@ -678,7 +876,7 @@ private fun AgrochemicalCard(
                                 }
                                 if (savedNote.customDosageNote.isNotBlank()) {
                                     Text(
-                                        text = "الجرعة الحقلية المعتمدة: ${savedNote.customDosageNote}",
+                                        text = agroText("الجرعة الحقلية المعتمدة: ${savedNote.customDosageNote}"),
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.Bold
                                     )
@@ -693,7 +891,7 @@ private fun AgrochemicalCard(
                                 if (!path.isNullOrBlank() && File(path).exists()) {
                                     Image(
                                         painter = rememberAsyncImagePainter(model = File(path)),
-                                        contentDescription = "صورة مرفقة بملاحظة ${item.commercialName}",
+                                        contentDescription = agroText("صورة مرفقة بملاحظة ${item.commercialName}"),
                                         contentScale = ContentScale.Crop,
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -717,7 +915,7 @@ private fun AgrochemicalCard(
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.DeleteOutline,
-                                    contentDescription = "حذف المنتج المخصص",
+                                    contentDescription = agroText("حذف المنتج المخصص"),
                                     tint = MaterialTheme.colorScheme.error
                                 )
                             }
@@ -751,7 +949,7 @@ private fun AgrochemicalCard(
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(Modifier.width(4.dp))
-                            Text("فحص الخلط", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(agroText("فحص الخلط"), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
@@ -780,7 +978,7 @@ private fun PesticideNoteDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("ملاحظات مخصصة: $itemName") },
+        title = { Text(agroText("ملاحظات مخصصة: $itemName")) },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -789,8 +987,8 @@ private fun PesticideNoteDialog(
                 OutlinedTextField(
                     value = customDosage,
                     onValueChange = { customDosage = it },
-                    label = { Text("جرعة مزرعتك المجرّبة (اختياري)") },
-                    placeholder = { Text("مثال: 80 مل / 100 لتر على الزيتون") },
+                    label = { Text(agroText("جرعة مزرعتك المجرّبة (اختياري)")) },
+                    placeholder = { Text(agroText("مثال: 80 مل / 100 لتر على الزيتون")) },
                     singleLine = true,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -799,8 +997,8 @@ private fun PesticideNoteDialog(
                 OutlinedTextField(
                     value = noteText,
                     onValueChange = { noteText = it },
-                    label = { Text("الملاحظات الحقلية والفعالية") },
-                    placeholder = { Text("تاريخ الرش، المورد، نتائج المكافحة...") },
+                    label = { Text(agroText("الملاحظات الحقلية والفعالية")) },
+                    placeholder = { Text(agroText("تاريخ الرش، المورد، نتائج المكافحة...")) },
                     maxLines = 4,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -826,7 +1024,7 @@ private fun PesticideNoteDialog(
                 }
                 if (existingPhotoPath != null && newPhotoUri == null) {
                     TextButton(onClick = { existingPhotoPath = null }) {
-                        Text("إزالة الصورة المرفقة", color = MaterialTheme.colorScheme.error)
+                        Text(agroText("إزالة الصورة المرفقة"), color = MaterialTheme.colorScheme.error)
                     }
                 }
             }
@@ -836,16 +1034,15 @@ private fun PesticideNoteDialog(
                 onClick = { onSave(noteText, customDosage, newPhotoUri, existingPhotoPath) },
                 modifier = Modifier.testTag("save_pesticide_note_button")
             ) {
-                Text("حفظ دائم")
+                Text(agroText("حفظ دائم"))
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("إلغاء") }
+            TextButton(onClick = onDismiss) { Text(agroText("إلغاء")) }
         }
     )
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AddCustomAgrochemicalDialog(
     onDismiss: () -> Unit,
@@ -871,7 +1068,7 @@ private fun AddCustomAgrochemicalDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("إضافة مبيد أو سماد مخصص") },
+        title = { Text(agroText("إضافة مبيد أو سماد مخصص")) },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -880,9 +1077,8 @@ private fun AddCustomAgrochemicalDialog(
                 OutlinedTextField(
                     value = commercialName,
                     onValueChange = { commercialName = it },
-                    label = { Text("الاسم التجاري *") },
+                    label = { Text(agroText("الاسم التجاري *")) },
                     singleLine = true,
-                    shape = MaterialTheme.shapes.small,
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("custom_agro_name_input")
@@ -890,54 +1086,44 @@ private fun AddCustomAgrochemicalDialog(
                 OutlinedTextField(
                     value = activeIngredient,
                     onValueChange = { activeIngredient = it },
-                    label = { Text("المادة الفعالة") },
+                    label = { Text(agroText("المادة الفعالة")) },
                     singleLine = true,
-                    shape = MaterialTheme.shapes.small,
                     modifier = Modifier.fillMaxWidth()
                 )
-                Text("التصنيف", style = MaterialTheme.typography.labelMedium)
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    selectableCategories.forEach { cat ->
-                        FilterChip(
-                            selected = category == cat,
-                            onClick = { category = cat },
-                            label = { Text(cat.titleAr) }
-                        )
-                    }
+                Text(agroText("التصنيف:"), style = MaterialTheme.typography.labelMedium)
+                selectableCategories.forEach { cat ->
+                    FilterChip(
+                        selected = category == cat,
+                        onClick = { category = cat },
+                        label = { Text(cat.titleAr) }
+                    )
                 }
                 OutlinedTextField(
                     value = targetPests,
                     onValueChange = { targetPests = it },
-                    label = { Text("الآفات / الأمراض المستهدفة") },
+                    label = { Text(agroText("الآفات / الأمراض المستهدفة")) },
                     singleLine = true,
-                    shape = MaterialTheme.shapes.small,
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     value = dosage,
                     onValueChange = { dosage = it },
-                    label = { Text("الجرعة الموصى بها") },
+                    label = { Text(agroText("الجرعة الموصى بها")) },
                     singleLine = true,
-                    shape = MaterialTheme.shapes.small,
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     value = phi,
                     onValueChange = { phi = it },
-                    label = { Text("فترة التحريم (PHI)") },
+                    label = { Text(agroText("فترة التحريم (PHI)")) },
                     singleLine = true,
-                    shape = MaterialTheme.shapes.small,
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     value = notes,
                     onValueChange = { notes = it },
-                    label = { Text("ملاحظات التحضير") },
+                    label = { Text(agroText("ملاحظات التحضير")) },
                     maxLines = 2,
-                    shape = MaterialTheme.shapes.small,
                     modifier = Modifier.fillMaxWidth()
                 )
             }
@@ -950,18 +1136,11 @@ private fun AddCustomAgrochemicalDialog(
                 enabled = commercialName.isNotBlank(),
                 modifier = Modifier.testTag("confirm_custom_agro_button")
             ) {
-                Text("حفظ في الموسوعة")
+                Text(agroText("حفظ في الموسوعة"))
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("إلغاء") }
+            TextButton(onClick = onDismiss) { Text(agroText("إلغاء")) }
         }
     )
 }
-
-private data class MixBadgeStyle(
-    val accent: Color,
-    val container: Color,
-    val onContainer: Color,
-    val icon: ImageVector
-)
