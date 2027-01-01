@@ -162,9 +162,12 @@ data class FertilizerNpkResult(
 }
 
 object FertilizerNpkCalculator {
+    private const val MAX_AREA_HECTARES = 100_000.0
+
     fun calculate(input: FertilizerNpkInput): FertilizerNpkResult {
-        val safeArea = max(0.0, input.areaValue)
-        val areaHa = safeArea * input.areaUnit.hectaresPerUnit
+        val rawArea = if (input.areaValue.isFinite()) input.areaValue else 0.0
+        val safeArea = max(0.0, rawArea)
+        val areaHa = (safeArea * input.areaUnit.hectaresPerUnit).coerceIn(0.0, MAX_AREA_HECTARES)
 
         val nHa = input.crop.baseNKgHa * input.stage.nFactor
         val pHa = input.crop.basePKgHa * input.stage.pFactor

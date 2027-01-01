@@ -121,21 +121,30 @@ data class AgronomyCalculationResult(
 )
 
 object AgronomyCalculator {
+    private const val MAX_AREA_HECTARES = 100_000.0
+
     fun calculate(input: AgronomyCalculationInput): AgronomyCalculationResult {
+        val rawArea = if (input.areaValue.isFinite()) input.areaValue else 0.0
         val areaHa = when (input.areaUnit) {
-            AreaUnit.HECTARE -> max(0.01, input.areaValue)
-            AreaUnit.SQUARE_METER -> max(0.0001, input.areaValue / 10_000.0)
+            AreaUnit.HECTARE -> rawArea.coerceIn(0.01, MAX_AREA_HECTARES)
+            AreaUnit.SQUARE_METER -> (rawArea / 10_000.0).coerceIn(0.0001, MAX_AREA_HECTARES)
         }
 
+        val safeN = if (input.soilNitrogenPpm.isFinite()) input.soilNitrogenPpm.coerceIn(0.0, 5_000.0) else 0.0
+        val safeP = if (input.soilPhosphorusPpm.isFinite()) input.soilPhosphorusPpm.coerceIn(0.0, 5_000.0) else 0.0
+        val safeK = if (input.soilPotassiumPpm.isFinite()) input.soilPotassiumPpm.coerceIn(0.0, 10_000.0) else 0.0
+        val safePh = if (input.soilPh.isFinite()) input.soilPh.coerceIn(3.0, 10.5) else 7.0
+        val safeEc = if (input.soilEcDsM.isFinite()) input.soilEcDsM.coerceIn(0.0, 30.0) else 0.0
+
         // Soil reserve credit (rough agronomic conversion from ppm to kg/ha available in top 25cm)
-        val nCredit = (input.soilNitrogenPpm * 0.65).coerceAtMost(input.crop.targetN * 0.6)
-        val pCredit = (input.soilPhosphorusPpm * 0.85).coerceAtMost(input.crop.targetP * 0.65)
-        val kCredit = (input.soilPotassiumPpm * 0.30).coerceAtMost(input.crop.targetK * 0.60)
+        val nCredit = (safeN * 0.65).coerceAtMost(input.crop.targetN * 0.6)
+        val pCredit = (safeP * 0.85).coerceAtMost(input.crop.targetP * 0.65)
+        val kCredit = (safeK * 0.30).coerceAtMost(input.crop.targetK * 0.60)
 
         // pH fixation factor for Phosphorus & Micronutrients in alkaline Mediterranean soils
         val pPhFactor = when {
-            input.soilPh >= 7.8 -> 1.25
-            input.soilPh <= 5.5 -> 1.20
+            safePh >= 7.8 -> 1.25
+            safePh <= 5.5 -> 1.20
             else -> 1.0
         }
 
@@ -157,7 +166,7 @@ object AgronomyCalculator {
         val grossMmDay = etcMmDay / input.irrigationMethod.efficiency
 
         // Salinity leaching fraction when EC exceeds crop threshold
-        val excessEc = max(0.0, input.soilEcDsM - input.crop.salinityThresholdDsM)
+        val excessEc = max(0.0, safeEc - input.crop.salinityThresholdDsM)
         val leachingFraction = (excessEc * 0.08).coerceIn(0.0, 0.25)
         val finalWaterMmDay = grossMmDay * (1.0 + leachingFraction)
 
@@ -165,17 +174,17 @@ object AgronomyCalculator {
         val dailyLiters = dailyM3 * 1000.0
 
         val advisories = buildList {
-            if (input.soilPh > 7.6) {
-                add("التربة قاعدية/كلسية (pH ${String.format(Locale.US, "%.1f", input.soilPh)}): يرتفع تثبيت الفوسفور والحديد. يُنصح باستخدام سماد MAP الحامضي أو إضافة هيومات البوتاسيوم وحمض الفوسفوريك في شبكة التنقيط.")
-            } else if (input.soilPh < 5.8) {
-                add("التربة حامضية (pH ${String.format(Locale.US, "%.1f", input.soilPh)}): يُوصى بتصحيح الحموضة عبر الجير الزراعي (CaCO₃) لتحسين امتصاص الفوسفور والموليبدينوم.")
+            if (safePh > 7.6) {
+                add("التربة قاعدية/كلسية (pH ${String.format(Locale.US, "%.1f", safePh)}): يرتفع تثبيت الفوسفور والحديد. يُنصح باستخدام سماد MAP الحامضي أو إضافة هيومات البوتاسيوم وحمض الفوسفوريك في شبكة التنقيط.")
+            } else if (safePh < 5.8) {
+                add("التربة حامضية (pH ${String.format(Locale.US, "%.1f", safePh)}): يُوصى بتصحيح الحموضة عبر الجير الزراعي (CaCO₃) لتحسين امتصاص الفوسفور والموليبدينوم.")
             } else {
-                add("درجة حموضة التربة (${String.format(Locale.US, "%.1f", input.soilPh)}) مثالية لامتصاص معظم العناصر الغذائية الكبرى والصغرى.")
+                add("درجة حموضة التربة (${String.format(Locale.US, "%.1f", safePh)}) مثالية لامتصاص معظم العناصر الغذائية الكبرى والصغرى.")
             }
 
-            if (input.soilEcDsM > input.crop.salinityThresholdDsM) {
+            if (safeEc > input.crop.salinityThresholdDsM) {
                 val lfPct = (leachingFraction * 100).roundToInt()
-                add("تنبيه ملوحة مرتفعة (${String.format(Locale.US, "%.1f", input.soilEcDsM)} dS/m): تم إضافة معامل غسيل ملحي بنسبة $lfPct% لحجم مياه الري مع تفضيل سلفات البوتاسيوم الخالية من الكلور.")
+                add("تنبيه ملوحة مرتفعة (${String.format(Locale.US, "%.1f", safeEc)} dS/m): تم إضافة معامل غسيل ملحي بنسبة $lfPct% لحجم مياه الري مع تفضيل سلفات البوتاسيوم الخالية من الكلور.")
             }
 
             if (input.stage == GrowthStage.FLOWERING || input.stage == GrowthStage.FRUIT_FILLING) {

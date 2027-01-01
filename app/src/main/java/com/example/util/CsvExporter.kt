@@ -62,15 +62,22 @@ object CsvExporter {
 
     private fun escapeCsv(value: String): String {
         val cleaned = value.replace("\r", " ").replace("\n", " ")
-        return if (cleaned.contains(",") || cleaned.contains("\"")) {
-            "\"${cleaned.replace("\"", "\"\"")}\""
+        val formulaSafe = if (cleaned.isNotEmpty() && cleaned[0] in charArrayOf('=', '+', '-', '@', '\t')) {
+            "'$cleaned"
         } else {
             cleaned
+        }
+        return if (formulaSafe.contains(",") || formulaSafe.contains("\"")) {
+            "\"${formulaSafe.replace("\"", "\"\"")}\""
+        } else {
+            formulaSafe
         }
     }
 }
 
 object PhotoStorageHelper {
+    private const val MAX_IMAGE_BYTES = 10 * 1024 * 1024L
+
     private fun uniqueSuffix(): String = "${System.currentTimeMillis()}_${UUID.randomUUID().toString().take(8)}"
 
     fun copyUriToInternalFiles(
@@ -79,11 +86,26 @@ object PhotoStorageHelper {
         folder: String = "experiment_photos"
     ): String? {
         return try {
+            val mimeType = context.contentResolver.getType(sourceUri)
+            if (mimeType != null && !mimeType.startsWith("image/")) {
+                return null
+            }
             val dir = File(context.filesDir, folder).apply { mkdirs() }
             val dest = File(dir, "photo_${uniqueSuffix()}.jpg")
+            var totalBytes = 0L
             context.contentResolver.openInputStream(sourceUri)?.use { input ->
                 dest.outputStream().use { output ->
-                    input.copyTo(output)
+                    val buffer = ByteArray(8192)
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read == -1) break
+                        totalBytes += read
+                        if (totalBytes > MAX_IMAGE_BYTES) {
+                            dest.delete()
+                            return null
+                        }
+                        output.write(buffer, 0, read)
+                    }
                 }
             } ?: return null
             dest.absolutePath

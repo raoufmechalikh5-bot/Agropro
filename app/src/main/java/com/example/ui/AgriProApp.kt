@@ -122,11 +122,6 @@ import com.example.ui.plantdoctor.PlantDoctorScreen
 import com.example.ui.plantdoctor.PlantDoctorViewModel
 import com.example.ui.theme.AgriProTheme
 import com.example.ui.theme.LocalBottomBarClearance
-import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.HazeStyle
-import dev.chrisbanes.haze.HazeTint
-import dev.chrisbanes.haze.hazeEffect
-import dev.chrisbanes.haze.hazeSource
 import kotlinx.coroutines.launch
 
 sealed class AgriDestination(
@@ -233,7 +228,6 @@ fun AgriProApp() {
         FertilizerCalculationRepository(database.fertilizerCalculationDao())
     }
     val aiRepo = remember { PlantDoctorRepository() }
-    val hazeState = remember { HazeState() }
 
     val plantDoctorViewModel: PlantDoctorViewModel = viewModel(
         factory = PlantDoctorViewModel.Factory(aiRepo, experimentRepo)
@@ -379,7 +373,6 @@ fun AgriProApp() {
                                     destinations = destinations,
                                     currentRoute = currentRoute,
                                     useDarkTheme = useDarkTheme,
-                                    hazeState = hazeState,
                                     onSelectDestination = { dest -> navigateToTab(dest.route) }
                                 )
                             }
@@ -425,9 +418,7 @@ fun AgriProApp() {
                             NavHost(
                                 navController = navController,
                                 startDestination = AgriDestination.PlantDoctor.route,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .hazeSource(state = hazeState),
+                                modifier = Modifier.weight(1f),
                                 enterTransition = {
                                     val fromIndex = destinations.indexOfFirst { it.route == initialState.destination.route }
                                     val toIndex = destinations.indexOfFirst { it.route == targetState.destination.route }
@@ -513,7 +504,6 @@ private fun LiquidGlassNavigationBar(
     destinations: List<AgriDestination>,
     currentRoute: String,
     useDarkTheme: Boolean,
-    hazeState: HazeState,
     onSelectDestination: (AgriDestination) -> Unit
 ) {
     val barShape = RoundedCornerShape(28.dp)
@@ -558,15 +548,6 @@ private fun LiquidGlassNavigationBar(
                     spotColor = Color.Black.copy(alpha = if (useDarkTheme) 0.45f else 0.12f)
                 )
                 .clip(barShape)
-                .hazeEffect(
-                    state = hazeState,
-                    style = HazeStyle(
-                        backgroundColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-                        tint = HazeTint(surfaceFill),
-                        blurRadius = 20.dp,
-                        noiseFactor = 0.02f
-                    )
-                )
                 .background(surfaceFill)
                 .border(width = 1.dp, brush = borderBrush, shape = barShape)
                 .padding(5.dp)
