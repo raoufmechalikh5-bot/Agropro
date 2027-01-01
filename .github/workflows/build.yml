@@ -34,8 +34,6 @@ jobs:
             echo "========================================================"
           fi
       - run: gradle assembleDebug --no-configuration-cache
-        env:
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
       - uses: actions/upload-artifact@v4
         with:
           name: app-debug
