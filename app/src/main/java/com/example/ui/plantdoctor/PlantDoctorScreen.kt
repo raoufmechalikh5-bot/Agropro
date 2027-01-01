@@ -124,6 +124,7 @@ import com.example.data.catalog.DiseaseFlashcard
 import com.example.data.catalog.FlashcardCatalog
 import com.example.data.local.DiagnosisHistoryEntity
 import com.example.ui.theme.AgriTheme
+import com.example.ui.theme.AgriPageHero
 import com.example.ui.theme.agriAmbientBackground
 import com.example.util.PhotoStorageHelper
 import java.text.SimpleDateFormat
@@ -298,6 +299,15 @@ fun PlantDoctorScreen(
             contentPadding = PaddingValues(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 132.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            item {
+                AgriPageHero(
+                    eyebrow = "AGRO INTELLIGENCE",
+                    title = agroText("طبيب النبات الذكي"),
+                    subtitle = agroText("تشخيص المحاصيل والعناية بصحة نباتاتك"),
+                    icon = Icons.Default.Biotech,
+                    modifier = Modifier.padding(bottom = 2.dp)
+                )
+            }
             item { AgriWeatherCard(modifier = Modifier.fillMaxWidth()) }
 item {
                 val diagnosisSelected = !isFlashcardMode
