@@ -7,7 +7,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageProxy
-import androidx.camera.core.toBitmap
 import androidx.camera.view.LifecycleCameraController
 import androidx.camera.view.PreviewView
 import androidx.compose.animation.AnimatedVisibility
@@ -27,7 +26,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CameraAlt
-import androidx.compose.material.icons.filled.CameraOff
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MicOff
@@ -198,7 +196,7 @@ fun AgroLiveScreen(
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
-                                    Icons.Default.CameraOff,
+                                    Icons.Default.CameraAlt,
                                     contentDescription = null,
                                     tint = Color(0xFFBFE8CC),
                                     modifier = Modifier.size(42.dp)
@@ -307,7 +305,7 @@ fun AgroLiveScreen(
             )
             ControlButton(
                 modifier = Modifier.weight(1f),
-                icon = if (state.cameraEnabled) Icons.Default.CameraAlt else Icons.Default.CameraOff,
+                icon = if (state.cameraEnabled) Icons.Default.CameraAlt else Icons.Default.CameraAlt,
                 label = if (state.cameraEnabled) "إيقاف الكاميرا" else "تشغيل الكاميرا",
                 active = state.cameraEnabled,
                 enabled = state.connected,
