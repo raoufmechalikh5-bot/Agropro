@@ -439,9 +439,9 @@ fun AgriProApp() {
                         if (currentRoute != "agro_live") {
                         Surface(
                             modifier = Modifier.fillMaxWidth(),
-                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
-                            tonalElevation = 0.dp,
-                            shadowElevation = 4.dp
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            tonalElevation = 2.dp,
+                            shadowElevation = 2.dp
                         ) {
                             Column(modifier = Modifier.fillMaxWidth()) {
                             CenterAlignedTopAppBar(
@@ -449,12 +449,24 @@ fun AgriProApp() {
                                     containerColor = Color.Transparent
                                 ),
                                 title = {
-                                    Text(
-                                        text = "AgroPro",
-                                        style = MaterialTheme.typography.titleLarge,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.primary
-                                    )
+                                    Column(
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(1.dp)
+                                    ) {
+                                        Text(
+                                            text = "AgroPro",
+                                            style = MaterialTheme.typography.titleLarge,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            letterSpacing = 0.3.sp,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                        Text(
+                                            text = agroText("الزراعة الذكية"),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            letterSpacing = 1.1.sp,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
                                 },
                                 navigationIcon = {
                                     ColorOsIconButton(
@@ -737,20 +749,20 @@ private fun AgroBottomNavigationBar(
     onSelectDestination: (AgriDestination) -> Unit,
     onSelectSmartFarm: () -> Unit
 ) {
-    val barShape = RoundedCornerShape(24.dp)
+    val barShape = RoundedCornerShape(28.dp)
 
     Surface(
         modifier = Modifier
             .fillMaxWidth()
             .navigationBarsPadding()
             .padding(horizontal = 14.dp, vertical = 8.dp)
-            .height(82.dp)
+            .height(88.dp)
             .clip(barShape),
         shape = barShape,
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
-        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
-        tonalElevation = 0.dp,
-        shadowElevation = 12.dp
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.48f)),
+        tonalElevation = 2.dp,
+        shadowElevation = 10.dp
     ) {
         Row(
             modifier = Modifier.fillMaxSize().padding(horizontal = 4.dp, vertical = 4.dp),
@@ -788,11 +800,11 @@ private fun AgroBottomNavigationBar(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(34.dp)
-                            .clip(CircleShape)
+                            .size(if (selected) 42.dp else 36.dp)
+                            .clip(RoundedCornerShape(if (selected) 15.dp else 12.dp))
                             .background(
                                 if (selected) MaterialTheme.colorScheme.primaryContainer
-                                else Color.Transparent
+                                else MaterialTheme.colorScheme.surfaceContainer
                             ),
                         contentAlignment = Alignment.Center
                     ) {
